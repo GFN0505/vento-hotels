@@ -180,6 +180,7 @@ export async function prepareCheckIn(
       lastName: guest.lastName,
       nationality: guest.nationality,
       hasContact: Boolean(guest.phone || guest.email),
+      hasPhone: Boolean(guest.phone),
       blacklistReason: guest.blacklisted ? guest.blacklistReason : null,
       blocked: guest.blacklisted && guest.blocks,
     },

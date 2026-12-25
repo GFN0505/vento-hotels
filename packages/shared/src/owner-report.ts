@@ -11,6 +11,8 @@ export const EXCEPTION_TYPES = [
   'penalty_waived',
   'pay_later',
   'not_covered',
+  // Finish details later: a guest checked in from a paper card, the registration typed in later.
+  'registration_unfinished',
   'check_in_reversed',
   'check_out_reversed',
   // Stage 2 brick 9: for information, revenue recorded, never a reduction.
@@ -86,6 +88,10 @@ export const EXCEPTION_LABELS: Record<ExceptionType, { one: string; many: string
   penalty_waived: { one: 'Penalty waived', many: 'Penalties waived' },
   pay_later: { one: 'Pay later', many: 'Pay later' },
   not_covered: { one: 'Not covered', many: 'Not covered' },
+  registration_unfinished: {
+    one: 'Registration finished later',
+    many: 'Registrations finished later',
+  },
   check_in_reversed: { one: 'Check-in reversed', many: 'Check-ins reversed' },
   check_out_reversed: { one: 'Check-out reversed', many: 'Check-outs reversed' },
   quick_turn: { one: 'Quick turn', many: 'Quick turns' },

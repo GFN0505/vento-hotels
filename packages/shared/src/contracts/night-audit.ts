@@ -67,6 +67,8 @@ export const CHECK_KINDS = [
   'room_discrepancies',
   // Stage 3 brick 8: a POS bill still open or billed holds Run (no carry-over).
   'open_bills',
+  // Stays checked in with Finish details later and still to finish: a note, never a block.
+  'unfinished_registrations',
 ] as const
 export type CheckKind = (typeof CHECK_KINDS)[number]
 

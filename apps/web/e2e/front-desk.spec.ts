@@ -1,7 +1,8 @@
 // The front desk (spec: docs/specs/stage-1-front-desk-check-in.md) on the demo group: the lists and
 // the Tonight strip, a returning guest checked in in two clicks with Undo, a first-time foreign
 // national with the foreign national section, an arrival without a room with an ID photo uploaded
-// from a fixture image, the walk-in, a GM revealing a passport number, and the phone cards.
+// from a fixture image, the walk-in, Finish details later with Finish registration and blank cards,
+// a GM revealing a passport number, and the phone cards.
 import { fileURLToPath } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
 import { okaforToCover, seedDemoGroup, signIn } from './support'
@@ -159,6 +160,60 @@ test.describe('desktop', () => {
     await page.getByRole('button', { name: /^Check in to 302/ }).click()
     await expect(page.getByText('Emeka Okoro checked in to 302')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Front desk', level: 1 })).toBeVisible()
+  })
+
+  test('a walk-in with Finish details later, still covered, finished from the paper card; blank cards print', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(150_000)
+    const domain = seedDemoGroup(`desk-later-${testInfo.project.name}`, PASSWORD)
+    await signedIn(page, 'chiamaka', domain)
+    await frontDesk(page)
+    // Print blank cards: 1 to 50 cards; the PDF goes to the print dialog.
+    await page.getByRole('button', { name: 'Print blank cards' }).click()
+    const blank = page.getByRole('dialog', { name: 'Print blank cards' })
+    await blank.getByLabel('How many cards').fill('51')
+    await blank.getByRole('button', { name: /^Print/ }).click()
+    await expect(blank.getByText('Print 50 cards or fewer at a time')).toBeVisible()
+    await blank.getByLabel('How many cards').fill('5')
+    const pdf = page.waitForResponse((r) => r.url().includes('/api/files/blank-registration-cards'))
+    await blank.getByRole('button', { name: 'Print 5 cards' }).click()
+    expect((await pdf).headers()['content-type']).toContain('application/pdf')
+    await expect(page.getByText('5 blank cards sent to print')).toBeVisible()
+
+    // The seeded paper card from this morning, and one more: a walk-in with only name and phone.
+    await expect(page.getByText('1 registration not finished')).toBeVisible()
+    await page.keyboard.press('w')
+    await expect(page.getByRole('heading', { name: 'Walk-in', level: 1 })).toBeVisible()
+    await page.getByRole('button', { name: /^Standard Queen/ }).click()
+    await page.getByLabel('Finish details later').check()
+    await page.getByLabel('Phone · finds returning guests').fill('0803 555 0142')
+    await page.getByLabel('First name').fill('Musa')
+    await page.getByLabel('Last name').fill('Danladi')
+    // The stay must still be covered: the Payment card stays.
+    await expect(page.getByRole('button', { name: /^Check in to \d+ · take ₦/ })).toBeVisible()
+    await page.getByRole('button', { name: /^Check in to \d+/ }).click()
+    await expect(page.getByText(/Musa Danladi checked in to \d+/)).toBeVisible()
+
+    await expect(page.getByText('2 registrations not finished')).toBeVisible()
+    await page.getByRole('button', { name: 'Show registrations not finished' }).click()
+    const musa = page.getByRole('row', { name: /Musa Danladi/ })
+    await expect(musa.getByText('Registration not finished')).toBeVisible()
+    await musa.getByRole('button', { name: 'Finish registration of Musa Danladi' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Finish registration · Musa Danladi' })
+    await expect(sheet.getByLabel('First name')).toHaveValue('Musa')
+    await sheet.getByLabel('ID type').selectOption('nin')
+    await sheet.getByLabel('NIN number').fill('23456789019')
+    await sheet.getByLabel('Home address').fill('3 Ahmadu Bello Way')
+    await sheet.getByLabel('Town or city').fill('Kaduna')
+    await sheet.getByTestId('id-upload').setInputFiles(ID_CARD)
+    await sheet.getByRole('button', { name: 'Finish registration' }).click()
+    await expect(page.getByText('Registration finished for Musa Danladi')).toBeVisible()
+    // Still on the "Registration not finished" pill: Musa leaves it, this morning's paper card stays.
+    await expect(page.getByRole('row', { name: /Musa Danladi/ })).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: /^Registration not finished/, pressed: true }),
+    ).toContainText('1')
   })
 
   test('a GM reveals a passport number with a reason; the front desk has no Reveal', async ({

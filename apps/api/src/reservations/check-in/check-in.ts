@@ -143,7 +143,7 @@ async function replayOf(
 
 // The lead guest's profile corrections from the registration (the passport's spelling and
 // nationality win over the booking's, audited as brick 4's guest corrections).
-function correctionsOf(
+export function correctionsOf(
   guest: { firstName: string; lastName: string; nationality: string },
   lead: RegistrationValues,
 ) {
@@ -165,7 +165,7 @@ export type CoreInput = Pick<
   | 'source'
   | 'guest'
   | 'idempotencyKey'
-> & { walkIn: boolean }
+> & { walkIn: boolean; finishLater?: boolean }
 
 // The cover worked out under the check-in's locks, and how it went ahead (brick 13b).
 export type CheckInCover = {
@@ -303,6 +303,7 @@ export async function checkInStay(
       ruleSet,
       source: input.walkIn ? 'walk_in' : input.source === 'offline' ? 'offline' : 'desk',
       idDocument: input.idDocument,
+      finishLater: input.finishLater === true,
     },
     input.registrations as RegistrationValues[],
   )
@@ -322,6 +323,7 @@ export async function checkInStay(
       checkedInDeviceId: access.deviceId,
       checkedInBusinessDate: hotel.businessDate,
       cardPrintedAt: input.printCard ? now : null,
+      registrationUnfinishedAt: captured.unfinished ? now : null,
       cover: coverSnapshot(context.cover.cover, snapshotPayLater(context.cover.payLater)),
       version,
       updatedAt: now,
@@ -412,6 +414,7 @@ export async function checkInStay(
       registrationIds: captured.rows.map((row) => row.id),
       cardPrinted: input.printCard,
       idPhotoMissing: captured.idPhotoMissing,
+      finishLater: captured.unfinished !== null,
       durationSeconds: input.durationSeconds,
       occurredAt: occurredAt.toISOString(),
       syncedAt: late ? now.toISOString() : null,
@@ -460,6 +463,23 @@ export async function checkInStay(
         occurredAt: occurredAt.toISOString(),
       }),
     )
+  }
+  if (captured.unfinished) {
+    // The owner's report lists it (with whether it was finished since); the Front desk counts it.
+    events.push({
+      action: 'stay.registration_deferred',
+      ...at,
+      after: {
+        exception: 'registration_unfinished',
+        liveProperty: hotel.liveSince !== null,
+        stayId: stay.id,
+        reservationNumber: loaded.reservation.number,
+        guestName,
+        room: { id: target.id, number: target.number },
+        missing: captured.unfinished.missing,
+        walkIn: input.walkIn,
+      },
+    })
   }
   if (input.printCard) {
     events.push({

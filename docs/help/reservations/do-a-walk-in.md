@@ -10,6 +10,8 @@ For a guest without a booking. Press **W** on the Front desk (or **Walk-in**). T
 
 Walk-ins need a connection (Vento checks live availability).
 
+**Queue at the desk?** Tick **Finish details later** at the top of the guest card: only the phone and name are needed now, and the stay must still be covered. The guest fills in a blank registration card (**Print blank cards** on the Front desk), and you type it in later with **Finish registration**. See [Check in a guest](check-in-a-guest.md#a-busy-desk-finish-details-later).
+
 Leave the page and come back, and the walk-in is as you left it, except the ID number and photo, which are never kept. It's kept in this browser tab's memory only, until check-in, **Discard**, sign-out or the night audit.
 
 ## Payment

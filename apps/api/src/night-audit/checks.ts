@@ -62,6 +62,34 @@ export async function departuresDue(db: Reader, access: Access, hotel: BookingHo
     .orderBy(asc(stays.departure), asc(rooms.number))
 }
 
+// Finish details later: stays at the hotel whose registration is still to finish (in house or
+// gone). Listed, never a block: the guest is in, and the paper card is at the desk.
+export async function unfinishedRegistrations(db: Reader, access: Access, hotel: BookingHotel) {
+  return db
+    .select({
+      roomNumber: rooms.number,
+      firstName: guests.firstName,
+      lastName: guests.lastName,
+      reservationNumber: reservations.number,
+      since: stays.registrationUnfinishedAt,
+    })
+    .from(stays)
+    .innerJoin(reservations, eq(reservations.id, stays.reservationId))
+    .innerJoin(guests, eq(guests.id, stays.guestId))
+    .leftJoin(rooms, eq(rooms.id, stays.roomId))
+    .where(
+      and(
+        eq(stays.organizationId, access.organizationId),
+        eq(stays.propertyId, hotel.id),
+        // In house: a guest gone unfinished stays on the reservation (Finish registration) and
+        // the owner's report, not on every night's audit.
+        eq(stays.status, 'checked_in'),
+        sql`${stays.registrationUnfinishedAt} is not null`,
+      ),
+    )
+    .orderBy(asc(stays.registrationUnfinishedAt))
+}
+
 export async function shiftsOpen(db: Reader, access: Access, hotel: BookingHotel) {
   return db
     .select({
@@ -335,17 +363,27 @@ export async function gatherChecks(
   hotel: BookingHotel,
   options: { firstAudit: boolean; now?: Date | undefined },
 ) {
-  const [departures, shifts, arrivals, approvalCount, paystack, taxes, discrepancies, bills] =
-    await Promise.all([
-      departuresDue(db, access, hotel),
-      shiftsOpen(db, access, hotel),
-      arrivalsDue(db, access, hotel, options.now),
-      approvalsWaiting(db, access, hotel),
-      paystackWaiting(db, access, hotel),
-      taxCheck(db, access, hotel, options.firstAudit),
-      openAt(db, { organizationId: access.organizationId, propertyId: hotel.id }),
-      billsOpen(db, access, hotel),
-    ])
+  const [
+    departures,
+    shifts,
+    arrivals,
+    approvalCount,
+    paystack,
+    taxes,
+    discrepancies,
+    bills,
+    unfinished,
+  ] = await Promise.all([
+    departuresDue(db, access, hotel),
+    shiftsOpen(db, access, hotel),
+    arrivalsDue(db, access, hotel, options.now),
+    approvalsWaiting(db, access, hotel),
+    paystackWaiting(db, access, hotel),
+    taxCheck(db, access, hotel, options.firstAudit),
+    openAt(db, { organizationId: access.organizationId, propertyId: hotel.id }),
+    billsOpen(db, access, hotel),
+    unfinishedRegistrations(db, access, hotel),
+  ])
   const D = shortDate(hotel.businessDate)
   const others = shifts.filter((s) => s.memberId !== access.memberId)
   const own = shifts.find((s) => s.memberId === access.memberId)
@@ -413,6 +451,20 @@ export async function gatherChecks(
       step: 2,
       title: `${plural(arrivals.length, 'arrival')} not checked in`,
       detail: 'Decided in step 2',
+    })
+  }
+  if (unfinished.length) {
+    checks.push({
+      kind: 'unfinished_registrations',
+      tone: 'note',
+      step: 1,
+      title: `${plural(unfinished.length, 'registration')} not finished · the audit goes ahead`,
+      detail: unfinished
+        .map(
+          (u) =>
+            `${u.roomNumber ?? 'No room'} · ${u.firstName} ${u.lastName} · ${u.reservationNumber}`,
+        )
+        .join('; '),
     })
   }
   if (approvalCount) {

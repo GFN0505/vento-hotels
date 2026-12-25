@@ -23,7 +23,6 @@ import {
   ROOM_OPTIONS_SHOWN,
   type RoomFault,
   type RoomOption,
-  type RuleSet,
   rangeLabel,
   toAmount,
   UNDO_SECONDS,
@@ -52,6 +51,7 @@ import { useOnline } from '@/offline/connection'
 import { enqueue } from '@/offline/outbox'
 import { seal } from '@/offline/sealed'
 import { payLaterGate, type RoomStepAction, roomStepAction } from './check-in-gate'
+import { FinishLaterToggle } from './finish-later-toggle'
 import { IdPhoto, type IdPhotoChoice } from './id-photo'
 import { type PayLater, PayLaterDialog, usePayLaterWait } from './pay-later'
 import { printPdf, printPreferred, rememberPrint } from './print-card'
@@ -60,10 +60,11 @@ import {
   deskTime,
   emptyRegistration,
   fromPrevious,
+  laterRules,
   type PassportCheck,
   problemsOf,
   type RegistrationForm,
-  type Rules,
+  rulesOf,
   toInput,
   warningsOf,
 } from './registration-model'
@@ -80,17 +81,6 @@ const STATUS_TONE = { inspected: 'emerald', clean: 'emerald', dirty: 'amber' } a
 const STATUS_WORD = { inspected: 'Inspected', clean: 'Clean', dirty: 'Dirty' } as const
 
 // The rules as the sheet reads them: from the prepare answer, or (offline) the cached rule set.
-function rulesFrom(set: RuleSet | undefined): Rules {
-  const of = (audiences: string[]) => {
-    const rules = (set?.rules ?? []).filter((rule) => audiences.includes(rule.audience))
-    return {
-      required: rules.filter((r) => r.required).map((r) => r.field),
-      optional: rules.filter((r) => !r.required).map((r) => r.field),
-    }
-  }
-  return { lead: of(['all']), foreign: of(['foreign', 'ecowas']) }
-}
-
 export type CheckInTarget = {
   stayId: string
   propertyId: string
@@ -129,8 +119,16 @@ export function CheckInSheet({
   const offline =
     !online ||
     (!data && prepared.isError && isConnectionProblem(prepared.error as { status?: number }))
-  const rules = data ? data.rules : rulesFrom(cachedRules.data)
+  // Finish details later (paper-first): only the name now; the rest from the paper card later.
+  const [later, setLater] = useState(false)
+  const fullRules = data ? data.rules : rulesOf(cachedRules.data)
+  const rules = later ? laterRules(fullRules) : fullRules
   const leadRequiresPhoto = rules.lead.required.includes('id_document')
+  // It needs a way to reach the guest: the phone on their profile (offline, the server checks).
+  const laterBlocked =
+    data && !data.guest.hasPhone
+      ? "Finish details later needs the guest's phone. Add it to the guest first."
+      : undefined
   const guest = data?.guest ?? (row ? splitName(row) : undefined)
 
   const [step, setStep] = useState<Step | undefined>(startAt)
@@ -370,6 +368,7 @@ export function CheckInSheet({
         businessDate: target.businessDate,
         durationSeconds: seconds,
         source: 'arrivals',
+        finishLater: later,
         ...(given
           ? {
               payLater: {
@@ -496,6 +495,7 @@ export function CheckInSheet({
         durationSeconds: seconds,
         source: 'offline',
         propertyId: target.propertyId,
+        finishLater: later,
       },
       sealed,
       memberId,
@@ -674,6 +674,19 @@ export function CheckInSheet({
                 {blocked}
               </p>
             ) : null}
+            <FinishLaterToggle
+              idPrefix="check-in"
+              checked={later}
+              blocked={laterBlocked}
+              onChange={(on) => {
+                setLater(on)
+                setDirty(true)
+                setFailure(undefined)
+                setTried(new Set())
+                // The name comes from the booking: straight to the room and the cover.
+                if (on) setStep('room')
+              }}
+            />
             {offline ? (
               <p role="status" className="rounded-sm bg-am-bg px-3 py-2 text-sm text-am">
                 {goAhead

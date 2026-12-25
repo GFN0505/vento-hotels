@@ -121,6 +121,8 @@ export async function checkInNamed(
     skipReason?: string
     // Today's demo check-ins follow the rule (brick 13b); the earlier days' are history.
     coverRequired?: boolean
+    // Paper-first check-in: only the name now, the paper card typed in later.
+    finishLater?: boolean
   },
 ) {
   await tx
@@ -140,7 +142,10 @@ export async function checkInNamed(
         registrations: [ask.registration],
         idDocument: ask.documentId
           ? { kind: 'uploaded', documentId: ask.documentId }
-          : { kind: 'skip', reason: ask.skipReason ?? 'Camera not working' },
+          : ask.finishLater
+            ? { kind: 'none' }
+            : { kind: 'skip', reason: ask.skipReason ?? 'Camera not working' },
+        finishLater: Boolean(ask.finishLater),
         printCard: true,
         occurredAt: at.toISOString(),
         businessDate: ask.date,
@@ -893,8 +898,9 @@ export async function seedFrontDesk(
   // --- Early check-ins on D ------------------------------------------------------------------------
 
   // Three of today's arrivals in rooms (not the named ones, nor those kept for the warnings): two in
-  // ready rooms by Chiamaka, one into a dirty room (Waiting for room); one more by Tunde without the
-  // ID photo, so "ID photo to add" can be tried.
+  // ready rooms by Chiamaka (the second with Finish details later: the guest filled in a paper card,
+  // so "Registration not finished" and Finish registration can be tried), one into a dirty room
+  // (Waiting for room); one more by Tunde without the ID photo, so "ID photo to add" can be tried.
   const today = await tx
     .select({
       id: stays.id,
@@ -915,11 +921,14 @@ export async function seedFrontDesk(
   const dirty = candidates.find((s) => s.status === 'dirty')
   const early = [
     ...(ready[0] ? [{ stay: ready[0], who: chiamaka, time: '07:20', photo: true }] : []),
-    ...(ready[1] ? [{ stay: ready[1], who: chiamaka, time: '07:40', photo: true }] : []),
+    ...(ready[1]
+      ? [{ stay: ready[1], who: chiamaka, time: '07:40', photo: false, later: true }]
+      : []),
     ...(dirty ? [{ stay: dirty, who: chiamaka, time: '08:00', photo: true }] : []),
     ...(ready[2] ? [{ stay: ready[2], who: tunde, time: '08:15', photo: false }] : []),
   ]
   const earlyNames: string[] = []
+  let unfinished = ''
   for (const [i, item] of early.entries()) {
     const [guest] = await tx
       .execute<{ first_name: string; last_name: string; title: string | null }>(
@@ -927,6 +936,12 @@ export async function seedFrontDesk(
       )
       .then((r) => r.rows)
     if (!guest) continue
+    const name = {
+      firstName: guest.first_name,
+      lastName: guest.last_name,
+      ...(guest.title ? { title: guest.title } : {}),
+    }
+    const later = 'later' in item && item.later
     await checkInNamed(
       tx,
       { propertyId: vi, restoreTo: D },
@@ -936,20 +951,20 @@ export async function seedFrontDesk(
         roomId: item.stay.roomId ?? '',
         date: D,
         time: item.time,
-        registration: nigerian(
-          {
-            firstName: guest.first_name,
-            lastName: guest.last_name,
-            ...(guest.title ? { title: guest.title } : {}),
-          },
-          String(52000000000 + i * 104729),
-          { line: '22 Bourdillon Road', city: 'Ikoyi', region: 'Lagos' },
-        ),
+        registration: later
+          ? { lead: true, nationality: 'NG', ...name }
+          : nigerian(name, String(52000000000 + i * 104729), {
+              line: '22 Bourdillon Road',
+              city: 'Ikoyi',
+              region: 'Lagos',
+            }),
         documentId: item.photo ? await seedIdDocument(tx, item.who, vi, files) : null,
         skipReason: 'Camera not working',
+        finishLater: later,
       },
     )
     earlyNames.push(`${guest.first_name} ${guest.last_name} (${item.stay.number})`)
+    if (later) unfinished = `${guest.first_name} ${guest.last_name} in ${item.stay.number}`
   }
 
   // --- Mrs Okafor's October stay at Kora Ikeja GRA ---------------------------------------------------
@@ -1042,6 +1057,11 @@ export async function seedFrontDesk(
       `Check in Mrs Funmilayo Adebayo (no room): ready rooms first; pick a dirty one to see the warning; nothing paid: Send to Tunde for Pay later and approve it in his inbox`,
       `Walk-in: the Okoro family, 2 adults 2 children, Standard Queen 302, 2 nights`,
       `Checked in early today: ${earlyNames.join(', ')}`,
+      ...(unfinished
+        ? [
+            `Registration not finished: ${unfinished} was checked in by Chiamaka with Finish details later (a paper card). Front desk shows "1 registration not finished": Show, then Finish registration, type the card in and add the ID photo. Print blank cards prints the paper cards (1 to 50)`,
+          ]
+        : []),
       `As Tunde: Reveal and View ID photo for Mrs Claire Dubois; the reversed check-in of Femi Ogunleye is in the audit log`,
     ],
   }

@@ -118,6 +118,7 @@ async function backToConfirmed(
       checkedInDeviceId: null,
       checkedInBusinessDate: null,
       cardPrintedAt: null,
+      registrationUnfinishedAt: null,
       // Brick 13b: a Pay later used by this check-in is undone with it.
       cover: null,
       version,

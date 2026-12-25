@@ -132,21 +132,16 @@ export async function registrationCardData(
     .filter(Boolean)
     .join(', ')
   const country = lead.addressCountry ? (countryOf(lead.addressCountry)?.name ?? '') : ''
+  // The walk-in screen's order (and the blank card's): phone, name, nationality, ID, address, then
+  // date of birth, vehicle and purpose.
   const guest = [
+    ...(lead.phone ? [{ label: 'Phone', value: lead.phone }] : []),
+    ...(lead.email ? [{ label: 'Email', value: lead.email }] : []),
     {
       label: 'Full name',
       value: [lead.title, lead.firstName, lead.lastName].filter(Boolean).join(' '),
     },
-    ...(lead.dateOfBirth
-      ? [{ label: 'Date of birth', value: formatRateDate(lead.dateOfBirth) }]
-      : []),
     { label: 'Nationality', value: demonymOf(lead.nationality) },
-    ...(lead.phone ? [{ label: 'Phone', value: lead.phone }] : []),
-    ...(lead.email ? [{ label: 'Email', value: lead.email }] : []),
-    { label: 'Home address', value: [address, country].filter(Boolean).join(', ') || '–' },
-    ...(lead.purpose
-      ? [{ label: 'Purpose of visit', value: VISIT_PURPOSE_LABELS[lead.purpose] }]
-      : []),
     {
       label: 'ID',
       value:
@@ -154,7 +149,14 @@ export async function registrationCardData(
           ? `${ID_TYPE_LABELS[lead.idType]} ${lead.idNumberMasked}`
           : '–',
     },
+    { label: 'Home address', value: [address, country].filter(Boolean).join(', ') || '–' },
+    ...(lead.dateOfBirth
+      ? [{ label: 'Date of birth', value: formatRateDate(lead.dateOfBirth) }]
+      : []),
     ...(lead.vehiclePlate ? [{ label: 'Vehicle plate', value: lead.vehiclePlate }] : []),
+    ...(lead.purpose
+      ? [{ label: 'Purpose of visit', value: VISIT_PURPOSE_LABELS[lead.purpose] }]
+      : []),
   ]
   const stayLines = [
     { label: 'Arrival', value: `${dayOf(stay.arrival)} ${formatRateDate(stay.arrival)}` },
