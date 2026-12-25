@@ -189,8 +189,9 @@ export function lineFigures(
   const zero = dec('0')
   // Nothing due (a deposit or an advance), or no more than is due: it all goes on the folio.
   if (!target.greaterThan(0) || !extra.greaterThan(0)) return figures(worth, zero, zero)
-  // Under one cent's worth over: the rounding up in foreignToCover, given back as change.
-  if (extra.lessThan(dec(rate.rate).times('0.01'))) return figures(target, extra, zero)
+  // Under one whole note's worth over: the rounding up to a whole note in foreignToCover (bug
+  // report P3-1), given back as change in naira without asking.
+  if (extra.lessThan(dec(rate.rate))) return figures(target, extra, zero)
   if (line.change === toAmount(extra)) return figures(target, extra, zero)
   // Kept as credit, or not chosen yet (asked, like naira): all of it, with the extra flagged.
   return figures(worth, zero, extra)
@@ -232,7 +233,7 @@ export function leftFor(
 }
 
 // The amount a line shows for what is owed, in its own currency: naira as it is, foreign cash at
-// the day's rate rounded up to the cent (foreignToCover). Blank when nothing is owed or there's no
+// the day's rate rounded up to a whole note (foreignToCover, bug report P3-1). Blank when nothing is owed or there's no
 // rate to convert at, never the naira figure relabelled.
 export function amountFor(
   tender: TenderKey,
@@ -342,6 +343,17 @@ export function foreignLine(payment: PaymentView): string | null {
   return `${tenderAmount(payment.amount, payment.currency)} · ≈ ${naira(worth)} at ₦${formatFxRate(payment.fx.rate)}/${symbol}, ${payment.fx.source === 'market' ? 'Market' : 'CBN'}, ${formatRateDate(payment.fx.date)}${change}`
 }
 
+// The muted line under naira cash with change (bug report P3-10): "Tendered ₦20,000.00 · ₦5,000.00
+// change". Cash taken without Tendered typed records no change, so it has no line.
+export function tenderedLine(
+  payment: Pick<PaymentView, 'method' | 'currency' | 'amountNgn' | 'changeNgn'>,
+): string | null {
+  if (payment.method !== 'cash' || payment.currency !== 'NGN') return null
+  if (!dec(payment.changeNgn).greaterThan(0)) return null
+  const tendered = toAmount(dec(payment.amountNgn).plus(payment.changeNgn))
+  return `Tendered ${naira(tendered)} · ${naira(payment.changeNgn)} change`
+}
+
 // "Balance ₦14,500.00", "Settled", "Credit ₦38,000.00"; a folio nothing was ever posted to reads
 // "Nothing posted", never "Settled" (fix brief D57).
 export function balanceText(
@@ -359,6 +371,38 @@ export function balanceText(
   return value.isNegative()
     ? { tone: 'credit', text: `Credit ${naira(toAmount(value.abs()))}` }
     : { tone: 'owed', text: naira(balance) }
+}
+
+// The folio's headline (bug report P2-13): with room nights still to post to this folio, what is due
+// at check-out after them, never the posted balance alone (a guest ₦2,000 ahead read "Credit
+// ₦72,000.00" with a ₦74,000.00 night still to post), and the posted balance as the second line.
+// Without nights to post, the balance as before ("Balance ₦14,500.00", "Settled", "Credit …").
+export function folioHeadline(
+  balance: string,
+  unposted: { total: string; nights: number },
+  totals?: { charges: string; payments: string },
+): {
+  tone: 'owed' | 'settled' | 'credit' | 'empty'
+  text: string
+  ledger: string | null
+} {
+  const posted = balanceText(balance, totals)
+  if (unposted.nights === 0) {
+    return {
+      ...posted,
+      text: posted.tone === 'owed' ? `Balance ${posted.text}` : posted.text,
+      ledger: null,
+    }
+  }
+  const due = dec(balance).plus(unposted.total)
+  const value = dec(balance)
+  const ledger = value.isNegative()
+    ? `Balance so far: credit ${naira(toAmount(value.abs()))}`
+    : `Balance so far ${naira(toAmount(value))}`
+  if (due.isZero()) return { tone: 'settled', text: 'Nothing due at check-out', ledger }
+  return due.isNegative()
+    ? { tone: 'credit', text: `Credit ${naira(toAmount(due.abs()))} at check-out`, ledger }
+    : { tone: 'owed', text: `Due at check-out ${naira(toAmount(due))}`, ledger }
 }
 
 export const signed = (amount: string) => formatMoney({ amount, currency: 'NGN' })

@@ -3,29 +3,15 @@
 // currency. On Room & rate it also holds Change rate: Discount, Rate per night and Amount off stay,
 // linked, with a reason (spec: "Discounts"; stage-6-stay-amount-off.md).
 import type { UseQueryResult } from '@tanstack/react-query'
-import {
-  DISCOUNT_REASON_LABELS,
-  DISCOUNT_REASONS,
-  type DiscountKind,
-  type DiscountReason,
-  type Property,
-  type StayQuote,
-} from '@vento/shared'
+import type { Property, StayQuote } from '@vento/shared'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Field } from '@/components/ui/field'
 import { cn } from '@/lib/cn'
-import {
-  cancellationLine,
-  dayLabel,
-  depositBasis,
-  discountWords,
-  naira,
-  stayLine,
-  taxLabel,
-} from '../format'
+import type { DiscountLimits } from '../discount-limits'
+import { DiscountPanel, EMPTY_DISCOUNT } from '../discount-panel'
+import { cancellationLine, dayLabel, depositBasis, naira, stayLine, taxLabel } from '../format'
 import { type Draft, updateDraft } from './booking-draft'
-import { type LinkedFields, linkedFields, overLimitNotice, type Problems } from './booking-model'
+import type { Problems } from './booking-model'
 
 type Props = {
   draft: Draft
@@ -209,159 +195,37 @@ function ChangeRate({
 }: {
   draft: Draft
   quote: StayQuote
-  limits: { canDiscount: boolean; discountLimit: string | null }
+  limits: DiscountLimits
   problems: Problems
 }) {
   const [open, setOpen] = useState(Boolean(draft.discount))
-  const planPrices = quote.nights.map((night) => night.planPrice)
-  const discount = draft.discount
-  // The three fields as typed; the ones not being typed in follow.
-  const [typed, setTyped] = useState<LinkedFields>(() =>
-    discount
-      ? linkedFields(discount.kind, discount.value, planPrices)
-      : { percent: '', rate: '', amount: '' },
-  )
-  const type = (kind: DiscountKind, value: string) => {
-    setTyped(linkedFields(kind, value, planPrices))
-    set({ kind, value })
-  }
-  if (!limits.canDiscount && !discount) return null
+  const [justOpened, setJustOpened] = useState(false)
+  if (!limits.canDiscount && !draft.discount) return null
   if (!open) {
     return (
-      <Button className="self-start max-lg:h-11" onClick={() => setOpen(true)}>
-        Change rate
+      <Button
+        className="self-start max-lg:h-11"
+        onClick={() => {
+          setOpen(true)
+          setJustOpened(true)
+        }}
+      >
+        Discount or change rate
       </Button>
     )
   }
-  const base = discount ?? {
-    kind: 'percent' as const,
-    value: '',
-    reason: undefined,
-    reasonText: '',
-    note: '',
-  }
-  const set = (patch: Partial<typeof base>) => updateDraft({ discount: { ...base, ...patch } })
-  const first = quote.nights[0]
-  const changed = first && first.soldPrice !== first.planPrice
   return (
-    <section
-      aria-label="Change rate"
-      className="flex flex-col gap-3 rounded-sm border border-border bg-surface p-3"
-    >
-      <h4 className="font-semibold">Change rate</h4>
-      <div className="grid grid-cols-2 gap-2">
-        <Field
-          label="Discount"
-          id="discount-percent"
-          inputMode="decimal"
-          suffix="%"
-          value={typed.percent}
-          aria-invalid={problems.value && base.kind === 'percent' ? true : undefined}
-          aria-describedby={problems.value ? 'discount-problem' : undefined}
-          onChange={(event) => type('percent', event.target.value)}
-          className="max-lg:h-11"
-        />
-        <Field
-          label="Rate per night"
-          inputMode="decimal"
-          prefix="₦"
-          value={typed.rate}
-          aria-invalid={problems.value && base.kind === 'rate' ? true : undefined}
-          aria-describedby={problems.value ? 'discount-problem' : undefined}
-          onChange={(event) => type('rate', event.target.value)}
-          className="max-lg:h-11"
-        />
-        <div className="col-span-2">
-          <Field
-            label="Amount off stay"
-            id="discount-amount"
-            inputMode="decimal"
-            prefix="₦"
-            value={typed.amount}
-            aria-invalid={problems.value && base.kind === 'amount' ? true : undefined}
-            aria-describedby={problems.value ? 'discount-problem' : undefined}
-            onChange={(event) => type('amount', event.target.value)}
-            className="max-lg:h-11"
-          />
-        </div>
-      </div>
-      {problems.value && base.value.trim() ? (
-        <p id="discount-problem" role="alert" className="text-sm text-ro">
-          {problems.value}
-        </p>
-      ) : overLimitNotice(draft.discount, quote, limits) ? (
-        <p role="status" className="rounded-sm bg-am-bg px-2.5 py-1.5 text-sm text-am">
-          {overLimitNotice(draft.discount, quote, limits)}
-        </p>
-      ) : null}
-      {limits.discountLimit !== null ? (
-        <p className="text-sm text-text-3">
-          Your limit: {limits.discountLimit.replace(/\.00$/, '')}%
-        </p>
-      ) : null}
-      <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1.5 text-sm font-medium text-text-2">Reason</legend>
-        <div className="flex flex-wrap gap-1.5">
-          {DISCOUNT_REASONS.map((reason: DiscountReason) => (
-            <label
-              key={reason}
-              className={cn(
-                'relative inline-flex h-11 cursor-pointer items-center rounded-full border border-border-strong px-3 text-sm lg:h-8',
-                'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring',
-                base.reason === reason && 'border-pri-line bg-pri-soft text-pri-ink',
-              )}
-            >
-              <input
-                type="radio"
-                name="discount-reason"
-                className="absolute inset-0 cursor-pointer opacity-0"
-                checked={base.reason === reason}
-                onChange={() => set({ reason })}
-              />
-              {DISCOUNT_REASON_LABELS[reason]}
-            </label>
-          ))}
-        </div>
-        {problems.reason ? <p className="text-sm text-ro">{problems.reason}</p> : null}
-      </fieldset>
-      {base.reason === 'other' ? (
-        <Field
-          label="Why"
-          value={base.reasonText}
-          maxLength={200}
-          error={problems.reasonText}
-          onChange={(event) => set({ reasonText: event.target.value })}
-          className="max-lg:h-11"
-        />
-      ) : null}
-      <Field
-        label="Note (optional)"
-        value={base.note}
-        maxLength={500}
-        onChange={(event) => set({ note: event.target.value })}
-        className="max-lg:h-11"
-      />
-      <p className="text-sm text-text-3">
-        Recorded with your name. This shows in the owner's daily report.
-      </p>
-      {changed && first ? (
-        <p className="num text-sm font-medium">
-          {quote.discount?.amountOff
-            ? discountWords(quote.discount.percent, quote.discount.amountOff, quote.terms.planName)
-            : `${naira(first.planPrice)} → ${naira(first.soldPrice)} a night · ${discountWords(quote.discount?.percent ?? '', null, quote.terms.planName)}`}
-        </p>
-      ) : null}
-      <Button
-        variant="ghost"
-        className="self-start max-lg:h-11"
-        onClick={() => {
-          updateDraft({ discount: undefined })
-          setTyped({ percent: '', rate: '', amount: '' })
-          setOpen(false)
-        }}
-      >
-        Remove discount
-      </Button>
-    </section>
+    <DiscountPanel
+      discount={draft.discount ?? EMPTY_DISCOUNT}
+      onChange={(discount) => updateDraft({ discount })}
+      onRemove={() => {
+        updateDraft({ discount: undefined })
+        setOpen(false)
+      }}
+      quote={quote}
+      limits={limits}
+      problems={problems}
+      autoFocus={justOpened}
+    />
   )
 }

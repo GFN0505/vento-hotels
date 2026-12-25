@@ -140,6 +140,12 @@ describe.skipIf(!url)('availability and new reservations', () => {
         discount: { kind: 'percent', value: '15', reason: 'repeat_guest' },
       })
       expect(fifteen.data.discount?.within).toBe(false)
+      // P2-5: the owner has no limit, so any discount is within it.
+      const owner = await quote(t, k.owner.cookie, k.vi.id, {
+        ...walk,
+        discount: { kind: 'percent', value: '50', reason: 'repeat_guest' },
+      })
+      expect(owner.data.discount).toMatchObject({ limit: null, within: true })
     })
 
     it('refuses a hotel whose taxes aren’t set up', async () => {

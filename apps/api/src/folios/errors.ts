@@ -145,6 +145,15 @@ export const nothingLeftToPay = () =>
 export const referenceInvalid = (message: string) =>
   make('BAD_REQUEST', 'REFERENCE_INVALID', message, { field: 'reference' })
 
+// Bug report P3-10: naira cash handed over below what it pays on the folio.
+export const tenderedBelow = (amount: string) =>
+  make(
+    'BAD_REQUEST',
+    'TENDERED_BELOW_AMOUNT',
+    `That's less than ${naira(amount)}. Enter what the guest handed over.`,
+    { field: 'tendered' },
+  )
+
 export const terminalArchived = (label: string) =>
   make('CONFLICT', 'TERMINAL_ARCHIVED', `${label} was archived. Pick another terminal.`)
 

@@ -63,3 +63,19 @@ export function takenWords(payments: readonly Paid[]): string {
   const how = only.method === 'pos_terminal' && terminal ? `POS · ${terminal}` : LABEL[only.method]
   return `${total(parts)} taken · ${how}${changeWords}`
 }
+
+// The toast after Take deposit (bug report P3-2): what came in and what of the deposit is still due,
+// or that it is paid in full. "₦50,000.00 received by transfer · ₦58,000.00 deposit still due".
+export function depositTakenWords(payments: readonly Paid[], depositDue: string): string {
+  const parts = byMethod(payments)
+  const [only] = parts
+  const received = parts.reduce((sum, p) => sum.plus(p.amount), dec('0'))
+  const how = !only ? '' : parts.length === 1 ? ` by ${LABEL[only.method]}` : ` · ${split(parts)}`
+  const change = payments.reduce((sum, p) => sum.plus(p.changeNgn), dec('0'))
+  const changeWords = change.greaterThan(0) ? ` · ${naira(toAmount(change))} change` : ''
+  const left = dec(depositDue).minus(received)
+  const after = left.greaterThan(0)
+    ? `${naira(toAmount(left))} deposit still due`
+    : 'deposit paid in full'
+  return `${naira(toAmount(received))} received${how}${changeWords} · ${after}`
+}

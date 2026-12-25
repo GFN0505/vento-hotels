@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { methodsSplit, methodsWords, takenWords } from './methods'
+import { depositTakenWords, methodsSplit, methodsWords, takenWords } from './methods'
 
 type P = Parameters<typeof methodsWords>[0][number]
 const pay = (method: P['method'], amountNgn: string, patch: Partial<P> = {}): P => ({
@@ -54,6 +54,27 @@ describe('how a payment of one or more methods reads', () => {
     ).toBe('₦5,000.00 · cash')
     expect(takenWords([pay('cash', '15000.00', { changeNgn: '5000.00' })])).toBe(
       '₦15,000.00 taken · cash · ₦5,000.00 change',
+    )
+  })
+})
+
+// Bug report P3-2: after ₦50,000 of a ₦108,000 deposit the toast said only "Deposit taken".
+describe('how a deposit reads once taken', () => {
+  it('says what was received and what of the deposit is still due', () => {
+    expect(depositTakenWords([pay('bank_transfer', '50000.00')], '108000.00')).toBe(
+      '₦50,000.00 received by transfer · ₦58,000.00 deposit still due',
+    )
+    expect(
+      depositTakenWords([pay('pos_terminal', '1000.00'), pay('cash', '872.26')], '1872.26'),
+    ).toBe('₦1,872.26 received · ₦1,000.00 POS + ₦872.26 cash · deposit paid in full')
+  })
+
+  it('says paid in full when the deposit is met or passed, with any change', () => {
+    expect(
+      depositTakenWords([pay('cash', '108000.00', { changeNgn: '2000.00' })], '108000.00'),
+    ).toBe('₦108,000.00 received by cash · ₦2,000.00 change · deposit paid in full')
+    expect(depositTakenWords([pay('cash', '120000.00')], '108000.00')).toBe(
+      '₦120,000.00 received by cash · deposit paid in full',
     )
   })
 })

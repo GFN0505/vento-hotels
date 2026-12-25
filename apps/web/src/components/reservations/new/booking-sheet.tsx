@@ -26,6 +26,7 @@ import { cn } from '@/lib/cn'
 import { errorCode, isConnectionProblem, problemMessage } from '@/lib/errors'
 import { afterRender, focusFirstInvalid } from '@/lib/forms'
 import { useOnline } from '@/offline/connection'
+import { limitsOf } from '../discount-limits'
 import { dateLabel, datesSummary, naira, stayRange } from '../format'
 import { NEEDS_LIVE } from '../queries'
 import {
@@ -295,10 +296,7 @@ export function BookingSheet({ onClose, resume, preset, account, chat, onBooked 
     if (held?.status === 'pending') cancelRequest.mutate({ id: held.id, reason: 'discarded' })
   }
 
-  const limits = {
-    canDiscount: availability.data?.canDiscount ?? false,
-    discountLimit: availability.data?.discountLimit ?? '0',
-  }
+  const limits = limitsOf(availability.data)
   const discountIssues = discountProblems(draft?.discount, quote.data, limits)
   const guestIssues = draft ? guestProblems(draft.guest) : {}
   const chosen = draft ? chosenPlan(availability.data, draft) : undefined

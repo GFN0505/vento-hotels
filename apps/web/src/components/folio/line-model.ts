@@ -74,6 +74,12 @@ export function toInput(
       ? 'cash'
       : (line.tender as 'bank_transfer' | 'pos_terminal')
     const applied = line.tender === 'cash' ? figures?.[index]?.appliedNgn : undefined
+    // Bug report P3-10: what the guest handed over for naira cash, so the posting shows it and the
+    // change given (the server refuses it below the amount).
+    const tendered =
+      line.tender === 'cash' && /^\d{1,12}(\.\d{1,2})?$/.test(clean(line.tendered))
+        ? toAmount(clean(line.tendered))
+        : undefined
     // Round 2 N1: foreign cash says what it pays on the folio, and the server gives the rest as
     // change; only Keep as credit, chosen by the person, keeps it all on the folio.
     const foreign = method === 'cash' && currency !== 'NGN' ? figures?.[index] : undefined
@@ -89,6 +95,7 @@ export function toInput(
       currency,
       amount: applied ?? toAmount(clean(line.amount) || '0'),
       ...(cover ? { coverNgn: cover } : {}),
+      ...(tendered && dec(tendered).greaterThan(0) ? { tenderedNgn: tendered } : {}),
       ...(kept ? { keepAsCredit: true } : {}),
       ...(method === 'pos_terminal'
         ? { posTerminalId: line.terminalId, reference: line.reference }
