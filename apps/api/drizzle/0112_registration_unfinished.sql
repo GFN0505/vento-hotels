@@ -1,0 +1,2 @@
+ALTER TABLE "stays" ADD COLUMN "registration_unfinished_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "stays_registration_unfinished_idx" ON "stays" USING btree ("organization_id","property_id") WHERE "stays"."registration_unfinished_at" is not null;

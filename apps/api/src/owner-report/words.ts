@@ -185,6 +185,16 @@ export function describe(type: ExceptionType, row: EventRow): Out {
         amount: str(a.amount),
       }
     }
+    case 'registration_unfinished':
+      // The reason column says whether it was finished since (exceptions.ts).
+      return {
+        ...base,
+        title: join(
+          roomOf(a),
+          reservation,
+          a.walkIn === true ? 'walk-in, details to finish' : 'checked in, details to finish',
+        ),
+      }
     case 'check_in_reversed':
       return {
         ...base,

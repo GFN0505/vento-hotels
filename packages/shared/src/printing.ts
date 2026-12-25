@@ -30,6 +30,16 @@ export const registrationCardDataSchema = z.object({
 })
 export type RegistrationCardData = z.infer<typeof registrationCardDataSchema>
 
+// A blank card for the paper-first desk ("Print blank cards"): the filled card's layout with lines
+// and boxes to write in, the hotel's name, company and address, the terms and the NDPA notice.
+export const blankRegistrationCardDataSchema = z.object({
+  hotel: registrationCardDataSchema.shape.hotel,
+  copies: z.number().int().min(1).max(50),
+  terms: z.array(z.string()),
+  printedLine: z.string(),
+})
+export type BlankRegistrationCardData = z.infer<typeof blankRegistrationCardDataSchema>
+
 // Stage 1 terms are fixed defaults (no editor; spec "Registration card").
 export function registrationCardTerms(checkOutTime: string): string[] {
   return [

@@ -45,6 +45,15 @@ export const registrationIncomplete = (fields: RegistrationField[], guest: numbe
     data: { code: 'REGISTRATION_INCOMPLETE', fields, guest },
   })
 
+// Finish details later keeps one way to reach the guest: the profile's phone.
+export const PHONE_FOR_LATER =
+  "Finish details later needs the guest's phone number. Add it to the guest, or register in full now."
+const phoneMissing = () =>
+  new ORPCError('BAD_REQUEST', {
+    message: PHONE_FOR_LATER,
+    data: { code: 'REGISTRATION_INCOMPLETE', fields: ['contact'], guest: 0 },
+  })
+
 const badNumber = (message: string, guest: number, field: 'idNumber' | 'visaNumber') =>
   new ORPCError('BAD_REQUEST', {
     message,
@@ -187,11 +196,18 @@ export async function checkRegistration(
     leadGuestId: string | null
     hasContact: boolean
     hasDocument: boolean
+    // Finish details later: what is missing is returned, not refused.
+    later?: boolean
+    // Finishing a registration: the row it replaces keeps its numbers unless new ones are typed.
+    kept?: RegistrationRow | null
   },
 ) {
   const values = { ...input }
-  let reused: RegistrationRow | null = null
-  if (values.reuseFrom && !values.idNumber && context.leadGuestId) {
+  // A kept number stays only under its own ID type: another type needs its number typed.
+  const keep =
+    context.kept && !values.idNumber && (!values.idType || values.idType === context.kept.idType)
+  let reused: RegistrationRow | null = keep ? (context.kept ?? null) : null
+  if (!reused && values.reuseFrom && !values.idNumber && context.leadGuestId) {
     const [earlier] = await db
       .select()
       .from(guestRegistrations)
@@ -203,12 +219,12 @@ export async function checkRegistration(
         ),
       )
     reused = earlier ?? null
-    // A reused registration's document is this one's unless the desk typed another: the expired
-    // passport check (D53) and the new row both read it, so leaving the fields out can't skip it.
-    if (reused) {
-      values.idType = values.idType ?? reused.idType ?? undefined
-      values.idExpiry = values.idExpiry ?? reused.idExpiry ?? undefined
-    }
+  }
+  // A reused registration's document is this one's unless the desk typed another: the expired
+  // passport check (D53) and the new row both read it, so leaving the fields out can't skip it.
+  if (reused) {
+    values.idType = values.idType ?? reused.idType ?? undefined
+    values.idExpiry = values.idExpiry ?? reused.idExpiry ?? undefined
   }
   const required = requiredFields(context.ruleSet, {
     nationality: values.nationality,
@@ -219,7 +235,7 @@ export async function checkRegistration(
     hasIdNumber: Boolean(reused?.idNumberCipher),
     hasDocument: context.hasDocument,
   })
-  if (missing.length) throw registrationIncomplete(missing, context.index)
+  if (missing.length && !context.later) throw registrationIncomplete(missing, context.index)
   const idType = (values.idType ?? reused?.idType ?? null) as IdType | null
   let id: { cipher: string; masked: string } | null = null
   if (values.idNumber) {
@@ -239,7 +255,47 @@ export async function checkRegistration(
   } else if (reused?.visaNumberCipher && reused.visaNumberMasked && !values.visaType) {
     visa = { cipher: reused.visaNumberCipher, masked: reused.visaNumberMasked }
   }
-  return { values, idType, id, visa, reused }
+  return { values, idType, id, visa, reused, missing }
+}
+
+export type Checked = Awaited<ReturnType<typeof checkRegistration>>
+
+// The fields a registration row stores from one checked registration (numbers encrypted and
+// masked), shared by check-in and Finish registration.
+export function registrationFields(item: Checked) {
+  const v = item.values
+  return {
+    title: v.title ?? null,
+    firstName: v.firstName,
+    lastName: v.lastName,
+    nationality: v.nationality,
+    dateOfBirth: v.dateOfBirth ?? null,
+    addressLine: v.addressLine ?? null,
+    addressCity: v.addressCity ?? null,
+    addressRegion: v.addressRegion ?? null,
+    addressCountry: v.addressCountry ?? null,
+    purpose: v.purpose ?? null,
+    vehiclePlate: v.vehiclePlate ?? null,
+    occupation: v.occupation ?? null,
+    idType: item.idType,
+    idNumberCipher: item.id?.cipher ?? null,
+    idNumberMasked: item.id?.masked ?? null,
+    idCountry:
+      v.idCountry ??
+      (item.idType === 'passport' && isForeign(v.nationality) ? v.nationality : null),
+    idExpiry: v.idExpiry ?? null,
+    visaType: v.visaType ?? null,
+    visaTypeText: v.visaTypeText ?? null,
+    visaNumberCipher: item.visa?.cipher ?? null,
+    visaNumberMasked: item.visa?.masked ?? null,
+    visaValidUntil: v.visaType === 'not_required' ? null : (v.visaValidUntil ?? null),
+    entryDate: v.entryDate ?? null,
+    portOfEntry: v.portOfEntry ?? null,
+    portOfEntryText: v.portOfEntryText ?? null,
+    arrivingFrom: v.arrivingFrom ?? null,
+    nextDestination: v.nextDestination ?? null,
+    keyId: item.id || item.visa ? currentKeyId() : null,
+  }
 }
 
 export type Captured = {
@@ -248,6 +304,9 @@ export type Captured = {
   events: AuditEvent[]
   idPhotoMissing: boolean
   documentId: string | null
+  // Finish details later: what is still to enter (rule set field names, `id_document` for the
+  // photo), or null when nothing is.
+  unfinished: { missing: RegistrationField[] } | null
 }
 
 export async function captureRegistrations(
@@ -260,9 +319,11 @@ export async function captureRegistrations(
     ruleSet: RuleSet
     source: 'desk' | 'walk_in' | 'offline'
     idDocument: IdDocumentChoice
+    finishLater?: boolean
   },
   inputs: RegistrationValues[],
 ): Promise<Captured> {
+  const later = context.finishLater === true
   const lead = inputs[0]
   if (!lead) throw registrationIncomplete(['name'], 0)
   const photoRequired = requiredFields(context.ruleSet, {
@@ -276,7 +337,8 @@ export async function captureRegistrations(
       data: { code: 'SKIP_ID_DOCUMENT_NOT_ALLOWED' },
     })
   }
-  if (choice.kind === 'none' && photoRequired) {
+  if (later && !context.guest.phone) throw phoneMissing()
+  if (choice.kind === 'none' && photoRequired && !later) {
     throw new ORPCError('BAD_REQUEST', {
       message: MISSING_FIELD_MESSAGES.id_document,
       data: { code: 'ID_DOCUMENT_REQUIRED', fields: ['id_document'], guest: 0 },
@@ -291,9 +353,17 @@ export async function captureRegistrations(
         leadGuestId: index === 0 ? context.guest.id : null,
         hasContact: index === 0 ? Boolean(context.guest.phone || context.guest.email) : true,
         hasDocument: choice.kind === 'uploaded' || choice.kind === 'reuse',
+        later,
       }),
     )
   }
+  const photoLater = photoRequired && choice.kind === 'none'
+  const stillMissing = [
+    ...new Set([
+      ...checked.flatMap((item) => item.missing),
+      ...(photoLater ? (['id_document'] as const) : []),
+    ]),
+  ]
   const expired = expiredPassports(
     access,
     checked.map((item) => item.values),
@@ -360,7 +430,6 @@ export async function captureRegistrations(
     .insert(guestRegistrations)
     .values(
       checked.map((item, index) => {
-        const v = item.values
         return {
           organizationId: access.organizationId,
           propertyId: context.hotel.id,
@@ -369,38 +438,9 @@ export async function captureRegistrations(
           guestId: index === 0 ? context.guest.id : null,
           lead: index === 0,
           cardNumber: index === 0 ? cardNumber : null,
-          title: v.title ?? null,
-          firstName: v.firstName,
-          lastName: v.lastName,
-          nationality: v.nationality,
           phone: index === 0 ? context.guest.phone : null,
           email: index === 0 ? context.guest.email : null,
-          dateOfBirth: v.dateOfBirth ?? null,
-          addressLine: v.addressLine ?? null,
-          addressCity: v.addressCity ?? null,
-          addressRegion: v.addressRegion ?? null,
-          addressCountry: v.addressCountry ?? null,
-          purpose: v.purpose ?? null,
-          vehiclePlate: v.vehiclePlate ?? null,
-          occupation: v.occupation ?? null,
-          idType: item.idType,
-          idNumberCipher: item.id?.cipher ?? null,
-          idNumberMasked: item.id?.masked ?? null,
-          idCountry:
-            v.idCountry ??
-            (item.idType === 'passport' && isForeign(v.nationality) ? v.nationality : null),
-          idExpiry: v.idExpiry ?? null,
-          visaType: v.visaType ?? null,
-          visaTypeText: v.visaTypeText ?? null,
-          visaNumberCipher: item.visa?.cipher ?? null,
-          visaNumberMasked: item.visa?.masked ?? null,
-          visaValidUntil: v.visaType === 'not_required' ? null : (v.visaValidUntil ?? null),
-          entryDate: v.entryDate ?? null,
-          portOfEntry: v.portOfEntry ?? null,
-          portOfEntryText: v.portOfEntryText ?? null,
-          arrivingFrom: v.arrivingFrom ?? null,
-          nextDestination: v.nextDestination ?? null,
-          keyId: item.id || item.visa ? currentKeyId() : null,
+          ...registrationFields(item),
           idDocumentId: index === 0 ? documentId : null,
           idDocumentRequired: index === 0 && photoRequired,
           ruleSetVersion: context.ruleSet.version,
@@ -453,12 +493,13 @@ export async function captureRegistrations(
     events,
     idPhotoMissing: photoRequired && documentId === null,
     documentId,
+    unfinished: later && stillMissing.length ? { missing: stillMissing } : null,
   }
 }
 
 // Fix brief D53 (decision 0048): each guest whose passport expired before arrival needs a reason
 // from someone with guest.expired_passport. Returns those accepted, for their audit events.
-function expiredPassports(access: Access, inputs: RegistrationValues[], arrival: string) {
+export function expiredPassports(access: Access, inputs: RegistrationValues[], arrival: string) {
   const accepted: { index: number; values: RegistrationValues }[] = []
   for (const [index, values] of inputs.entries()) {
     if (!passportExpiredBeforeArrival(values, arrival)) continue

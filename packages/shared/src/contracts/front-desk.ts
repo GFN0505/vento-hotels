@@ -56,11 +56,14 @@ export const CHECK_IN_ERROR_CODES = [
   'NOT_COVERED',
   'PAY_LATER_APPROVAL_REQUIRED',
   'PAY_LATER_APPROVAL_STALE',
+  // Finish details later: the registration was finished already (data: { byName, at }).
+  'REGISTRATION_ALREADY_FINISHED',
 ] as const
 
 export const FRONT_DESK_TABS = ['arrivals', 'departures', 'in_house'] as const
 export type FrontDeskTab = (typeof FRONT_DESK_TABS)[number]
-export const FRONT_DESK_PILLS = ['all', 'unassigned', 'not_ready'] as const
+// `unfinished` (In house): stays checked in with Finish details later, still to finish.
+export const FRONT_DESK_PILLS = ['all', 'unassigned', 'not_ready', 'unfinished'] as const
 export type FrontDeskPill = (typeof FRONT_DESK_PILLS)[number]
 export const FRONT_DESK_PAGE_SIZE = 100
 
@@ -130,6 +133,8 @@ export const frontDeskRowSchema = z.object({
   waitingForRoom: z.boolean(),
   // Checked in without the lead guest's ID photo.
   idPhotoMissing: z.boolean(),
+  // Checked in with Finish details later: the paper card is still to type in (the ID photo with it).
+  registrationUnfinished: z.boolean(),
   cardPrinted: z.boolean(),
   // In house: night 2 of 3 (the business date's night).
   night: z.object({ n: z.number().int(), of: z.number().int() }).nullable(),
@@ -194,6 +199,8 @@ export const frontDeskListSchema = pageSchema(frontDeskRowSchema).extend({
     notReady: z.number().int(),
     // Tomorrow's arrivals (the empty state's "Tomorrow has 31 arrivals").
     tomorrow: z.number().int(),
+    // Checked-in stays whose registration is still to finish (the In house pill and the banner).
+    unfinished: z.number().int(),
   }),
   tonight: tonightSchema,
   can: z.object({
@@ -287,6 +294,8 @@ export const checkInPrepareSchema = z.object({
     lastName: z.string(),
     nationality: z.string(),
     hasContact: z.boolean(),
+    // Finish details later needs the guest's phone on the profile.
+    hasPhone: z.boolean(),
     // Stage 4 brick 9: the blacklist's reason (a warning), and whether this hotel blocks it.
     blacklistReason: z.string().nullable(),
     blocked: z.boolean(),
@@ -351,6 +360,11 @@ export const idDocumentChoiceSchema = z.discriminatedUnion('kind', [
 ])
 export type IdDocumentChoice = z.infer<typeof idDocumentChoiceSchema>
 
+// Finish details later (paper-first check-in): only the lead guest's name and the profile's phone
+// are needed now, with the room and the stay covered as always; the other required fields and the
+// ID photo are typed in later from the paper card ("Finish registration").
+const finishLater = z.boolean().default(false)
+
 const registrations = z
   .array(registrationInputSchema)
   .min(1)
@@ -383,6 +397,7 @@ export const checkInInputSchema = z.object({
   // Brick 13b: with an amount not covered, Pay later with a reason (and the approval, unless the
   // person has `stay.pay_later`).
   payLater: payLaterInputSchema.optional(),
+  finishLater,
 })
 export type CheckInInput = z.input<typeof checkInInputSchema>
 
@@ -486,6 +501,7 @@ export const walkInInputSchema = z.object({
   paystack: z
     .object({ requestId: z.uuidv7(), kind: deskRequestKindSchema, applied: amountSchema })
     .optional(),
+  finishLater,
 })
 export type WalkInInput = z.input<typeof walkInInputSchema>
 
@@ -535,9 +551,47 @@ export const attachIdDocumentInputSchema = z.object({
 export const stayRegistrationsSchema = z.object({
   stayId: idSchema,
   registrations: z.array(registrationViewSchema),
-  can: z.object({ addPhoto: z.boolean(), viewId: z.boolean(), print: z.boolean() }),
+  // Checked in with Finish details later and not finished yet: since when, by whom, and what is
+  // still to enter (the rule set's field names, `id_document` for the photo).
+  unfinished: z
+    .object({
+      since: z.iso.datetime(),
+      byName: z.string(),
+      missing: z.array(registrationFieldSchema),
+    })
+    .nullable(),
+  can: z.object({
+    addPhoto: z.boolean(),
+    viewId: z.boolean(),
+    print: z.boolean(),
+    // Finish registration (stay.check_in, the hotel not archived).
+    finish: z.boolean(),
+  }),
 })
 export type StayRegistrations = z.infer<typeof stayRegistrationsSchema>
+
+// registrations.finish: the paper card typed in. The same registrations and ID photo as a full
+// check-in, checked against the rule set in force; the guests already registered are updated in
+// order (none removed) and any more are added.
+export const finishRegistrationInputSchema = z.object({
+  stayId: idSchema,
+  // The stay's version the form was opened on is not needed: the registration is its own record.
+  registrations,
+  idDocument: idDocumentChoiceSchema,
+})
+export type FinishRegistrationInput = z.input<typeof finishRegistrationInputSchema>
+
+// documents.blankCards: blank registration cards for the paper-first desk, as one A4 PDF.
+export const BLANK_CARDS_MAX = 50
+export const blankCardsInputSchema = z.object({
+  propertyId: idSchema,
+  copies: z.coerce
+    .number()
+    .int('Enter a whole number')
+    .min(1, 'Print at least 1 card')
+    .max(BLANK_CARDS_MAX, `Print ${BLANK_CARDS_MAX} cards or fewer at a time`),
+})
+export type BlankCardsInput = z.input<typeof blankCardsInputSchema>
 
 // Fix brief steps-to-cut 5: the late check-out charge the desk starts from. `price` is null when
 // the stay has no night to base it on or the hotel has no rule; the desk types it then, as before.
@@ -577,11 +631,13 @@ export const frontDeskContract = {
       .input(viewIdDocumentInputSchema)
       .output(z.object({ url: z.string(), contentType: z.string(), expiresInSeconds: z.number() })),
     attachIdDocument: oc.input(attachIdDocumentInputSchema).output(registrationViewSchema),
+    finish: oc.input(finishRegistrationInputSchema).output(stayRegistrationsSchema),
   },
   documents: {
     registrationCard: oc
       .input(z.object({ stayId: idSchema }))
       .output(z.object({ url: z.string(), copy: z.number().int() })),
+    blankCards: oc.input(blankCardsInputSchema).output(z.object({ url: z.string() })),
   },
   ruleSets: {
     // The registration rules in force at a hotel (the sheet and the walk-in page read them).

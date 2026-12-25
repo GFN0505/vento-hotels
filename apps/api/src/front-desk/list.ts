@@ -86,6 +86,7 @@ export async function loadStays(
       checkedInByName: stays.checkedInByName,
       checkedInBusinessDate: stays.checkedInBusinessDate,
       cardPrintedAt: stays.cardPrintedAt,
+      registrationUnfinishedAt: stays.registrationUnfinishedAt,
       checkedOutAt: stays.checkedOutAt,
       checkedOutByName: stays.checkedOutByName,
       payLaterReason: stays.payLaterReason,
@@ -295,6 +296,7 @@ export async function frontDeskList(
       waitingForRoom:
         s.status === 'checked_in' && s.checkedInBusinessDate === bd && s.roomStatus === 'dirty',
       idPhotoMissing: s.status === 'checked_in' && Boolean(flags?.photoMissing),
+      registrationUnfinished: s.status === 'checked_in' && s.registrationUnfinishedAt !== null,
       cardPrinted: s.cardPrintedAt !== null,
       night:
         s.status === 'checked_in'
@@ -359,6 +361,7 @@ export async function frontDeskList(
     rows = all.filter(departing).map(rowOf)
   } else {
     rows = all.filter(inHouse).map(rowOf)
+    if (ask.pill === 'unfinished') rows = rows.filter((row) => row.registrationUnfinished)
   }
   if (ask.tab !== 'arrivals') {
     rows.sort((a, b) =>
@@ -402,6 +405,7 @@ export async function frontDeskList(
       unassigned: toCome.filter((row) => row.room === null).length,
       notReady: toCome.filter(notReady).length,
       tomorrow: all.filter((s) => s.status === 'confirmed' && s.arrival === addDays(bd, 1)).length,
+      unfinished: housed.filter((s) => s.registrationUnfinishedAt !== null).length,
     },
     tonight: tonightOf(all, outOfOrder, roomCount[0]?.n ?? 0, bd),
     can: {

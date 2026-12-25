@@ -37,6 +37,7 @@ import { forfeitDeposit } from './deposits/forfeit.ts'
 import { listDeposits } from './deposits/list.ts'
 import * as devices from './devices/service.ts'
 import { BACKGROUND_PROCEDURES, guardDeviceSession } from './devices/session-guard.ts'
+import { printBlankCards } from './documents/blank-cards.ts'
 import { creditNoteLink, invoiceLink, statementLink } from './documents/city-ledger-links.ts'
 import { printRegistrationCard } from './documents/service.ts'
 import * as employeePay from './employees/pay.ts'
@@ -75,6 +76,7 @@ import * as guestList from './guests/profiles/list.ts'
 import * as guestMerge from './guests/profiles/merge.ts'
 import * as guestProfile from './guests/profiles/profile.ts'
 import { uploadIdDocument, viewIdDocument } from './guests/registration/documents.ts'
+import { finishRegistration } from './guests/registration/finish.ts'
 import { ruleSetFor } from './guests/registration/rules.ts'
 import * as registrations from './guests/registration/service.ts'
 import { homeDesk, homeGroup, homeHotel } from './home/summary.ts'
@@ -1694,10 +1696,16 @@ export const router = base.router({
     attachIdDocument: inOrganization.registrations.attachIdDocument.handler(({ context, input }) =>
       registrations.attachIdDocumentLater(context.db, context.access, input),
     ),
+    finish: inOrganization.registrations.finish.handler(({ context, input }) =>
+      finishRegistration(context.db, context.access, input),
+    ),
   },
   documents: {
     registrationCard: inOrganization.documents.registrationCard.handler(({ context, input }) =>
       printRegistrationCard(context, context.access, input),
+    ),
+    blankCards: inOrganization.documents.blankCards.handler(({ context, input }) =>
+      printBlankCards(context, context.access, input),
     ),
     invoiceLink: inOrganization.documents.invoiceLink.handler(({ context, input }) =>
       invoiceLink(context, context.access, input),

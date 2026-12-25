@@ -103,6 +103,48 @@ async function withoutUndonePayLater(
   )
 }
 
+// Finish details later: "Finished 15:40 by Tunde Bakare" for each stay finished since its check-in.
+async function finishedOf(
+  db: Reader,
+  organizationId: string,
+  hotel: { id: string; timeZone: string },
+  rows: EventRow[],
+): Promise<Map<string, string>> {
+  const stayIds = rows
+    .filter((r) => r.after.exception === 'registration_unfinished')
+    .map((r) => String(r.after.stayId))
+  const map = new Map<string, string>()
+  if (stayIds.length === 0) return map
+  const result = await db.execute<{
+    stay_id: string
+    actor_name: string | null
+    created_at: Date | string
+  }>(sql`
+    select distinct on (e.after->>'stayId') e.after->>'stayId' as stay_id, e.actor_name, e.created_at
+    from audit_events e
+    where e.organization_id = ${organizationId}::uuid and e.property_id = ${hotel.id}::uuid
+      and e.action = 'guest.registration_finished'
+      and e.after->>'stayId' in (${sql.join(
+        stayIds.map((id) => sql`${id}`),
+        sql`, `,
+      )})
+    order by e.after->>'stayId', e.created_at desc
+  `)
+  const clock = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: hotel.timeZone,
+  })
+  for (const r of result.rows) {
+    const at = clock.format(new Date(r.created_at)).replace(',', '')
+    map.set(r.stay_id, `Finished ${at}${r.actor_name ? ` by ${r.actor_name}` : ''}`)
+  }
+  return map
+}
+
 function itemOf(type: ExceptionType, row: EventRow): ExceptionItem {
   const words = describe(type, row)
   return {
@@ -132,11 +174,15 @@ export async function exceptionsOf(
   }
   const rows = await eventsOf(db, access.organizationId, hotel, date)
   const resolutions = await resolutionsOf(db, access.organizationId, rows)
+  const finished = await finishedOf(db, access.organizationId, hotel, rows)
   for (const row of rows) {
     const type = typeOf(row)
     if (!type || !(EXCEPTION_TYPES as readonly string[]).includes(type)) continue
     const item = itemOf(type, row)
     if (type === 'room_discrepancy') item.reason = resolutions.get(row.id) ?? 'Not resolved yet'
+    if (type === 'registration_unfinished') {
+      item.reason = finished.get(String(row.after.stayId)) ?? 'Not finished yet'
+    }
     add(type, item)
   }
   if (hotel.live) {
