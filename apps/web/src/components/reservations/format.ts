@@ -7,6 +7,7 @@ import {
   formatMoney,
   formatPercent,
   percentOf,
+  type ReservationDetail,
   type ReservationStatus,
   STATUS_LABELS,
   type StayTerms,
@@ -106,6 +107,24 @@ export function sitePaymentLine(
     hourCycle: 'h23',
   }).format(new Date(payment.holdUntil))
   return `Awaiting payment · held until ${time}`
+}
+
+// "I've paid" pressed on the booking site, with no transfer confirmed: what the desk should expect,
+// and once the guest has cancelled, what to do with the money if it still arrives (B10).
+export function saidPaidLine(
+  said: NonNullable<ReservationDetail['saidPaid']>,
+  ended: boolean,
+  timeZone: string,
+): string {
+  const sent = `The guest said they sent ${naira(said.amount)} on ${instantLabel(said.at, timeZone)}.`
+  if (!ended) return `${sent} Look for it in Transfers to confirm.`
+  if (!said.split) return `${sent} It wasn't confirmed before the booking ended.`
+  const { kept, back } = said.split
+  if (!dec(kept).greaterThan(0))
+    return `${sent} If it reaches the bank, record it and refund all of it.`
+  return dec(back).greaterThan(0)
+    ? `${sent} If it reaches the bank, record it, refund ${naira(back)} and forfeit ${naira(kept)} in Cash › Deposits held, as agreed when they booked.`
+    : `${sent} If it reaches the bank, record it and forfeit it in Cash › Deposits held: the hotel keeps it, as agreed when they booked.`
 }
 
 export const instantDate = (iso: string, timeZone: string) =>

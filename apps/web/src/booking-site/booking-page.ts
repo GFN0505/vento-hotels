@@ -101,7 +101,11 @@ const ACTIONS: Record<string, (el: HTMLElement) => void> = {
     focusOn(root.querySelector('[data-act=cancel]'))
   },
   // The charge the guest just read: the server refuses if it's no longer that.
-  'cancel-yes': (el) => void ask(el, 'cancel', { charge: current.cancelCharge?.amount }),
+  'cancel-yes': (el) =>
+    void ask(el, 'cancel', {
+      charge: current.cancelCharge?.amount,
+      keeps: current.transfer?.ifSent.kept,
+    }),
 }
 
 let listening = false

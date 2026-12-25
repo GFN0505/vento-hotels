@@ -7,6 +7,7 @@ import {
   cancellingNowLine,
   datesSummary,
   depositShort,
+  saidPaidLine,
   stayRange,
 } from './format'
 
@@ -43,6 +44,7 @@ function detail(overrides: Partial<ReservationDetail> = {}): ReservationDetail {
     paid: '0.00',
     depositDue: { amount: '205800.00', dueAt: '2026-11-27T09:32:00.000Z' },
     sitePayment: null,
+    saidPaid: null,
     freeHold: null,
     bookedAt: '2026-11-25T09:32:00.000Z',
     bookedOnBusinessDate: '2026-11-25',
@@ -117,6 +119,24 @@ function detail(overrides: Partial<ReservationDetail> = {}): ReservationDetail {
     ...overrides,
   }
 }
+
+describe('money a guest said they sent (B10)', () => {
+  const said = { amount: '140000.00', at: '2026-12-25T17:56:00.000Z' }
+  const words = (split: { kept: string; back: string } | null, ended = true) =>
+    saidPaidLine({ ...said, split }, ended, 'Africa/Lagos')
+
+  it('says where to look, then what to do if it still arrives', () => {
+    expect(words(null, false)).toMatch(
+      /^The guest said they sent ₦140,000.00 on 25 Dec 2026, 18:56\. Look for it/,
+    )
+    expect(words({ kept: '140000.00', back: '0.00' })).toContain('the hotel keeps it')
+    expect(words({ kept: '0.00', back: '140000.00' })).toContain('refund all of it')
+    expect(words({ kept: '40000.00', back: '100000.00' })).toContain(
+      'refund ₦100,000.00 and forfeit ₦40,000.00',
+    )
+    expect(words(null)).toContain("wasn't confirmed before the booking ended")
+  })
+})
 
 describe('the copied confirmation', () => {
   it('reads as the spec’s WhatsApp message', () => {

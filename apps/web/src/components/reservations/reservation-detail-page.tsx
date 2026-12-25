@@ -69,6 +69,7 @@ import {
   naira,
   nightsBetweenDates,
   nightsLabel,
+  saidPaidLine,
   showsRounding,
   sitePaymentLine,
   statusLabel,
@@ -988,6 +989,9 @@ function DepositCard({
             {naira(due)} by {instantLabel(data.depositDue?.dueAt ?? '', tz)} · {naira(received)}{' '}
             received
           </Line>
+        ) : null}
+        {data.saidPaid ? (
+          <Line label="Transfer">{saidPaidLine(data.saidPaid, false, tz)}</Line>
         ) : null}
         {dec(received).greaterThan(0) ? (
           <Line label="Received">

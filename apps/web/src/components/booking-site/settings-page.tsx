@@ -257,12 +257,12 @@ function SiteForm({ settings }: { settings: BookingSiteSettings }) {
         </div>
 
         <TextArea
-          label="Cancellation, in your words"
+          label="Anything to add about cancelling"
           value={form.cancellationText}
           max={SITE_CANCELLATION_MAX}
           readOnly={!canWrite}
           error={errors.cancellationText}
-          hint="Each rate plan’s own rule is shown beside its price too."
+          hint="Optional. Guests already see your cancellation rules, written from the settings on this page."
           onChange={(cancellationText) => set({ cancellationText })}
         />
 

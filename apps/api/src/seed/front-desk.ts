@@ -35,7 +35,7 @@ import {
   stayRoomSegments,
 } from '../db/schema/front-desk.ts'
 import { ratePlans } from '../db/schema/rates.ts'
-import { reservations, stays } from '../db/schema/reservations.ts'
+import { guests, reservations, stays } from '../db/schema/reservations.ts'
 import { roomOutOfOrder, rooms, roomTypes } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { currentKeyId, encryptId } from '../guests/registration/crypto.ts'
@@ -909,23 +909,26 @@ export async function seedFrontDesk(
       number: rooms.number,
       status: rooms.housekeepingStatus,
       guestId: stays.guestId,
+      phone: guests.phone,
     })
     .from(stays)
     .innerJoin(rooms, eq(rooms.id, stays.roomId))
     .innerJoin(reservations, eq(reservations.id, stays.reservationId))
+    .innerJoin(guests, eq(guests.id, stays.guestId))
     .where(and(eq(stays.propertyId, vi), eq(stays.status, 'confirmed'), eq(stays.arrival, D)))
     .orderBy(rooms.number)
   const reserved = new Set(['502', '404', '504', asanteTarget.number])
   const candidates = today.filter((s) => !reserved.has(s.number))
-  const ready = candidates.filter((s) => s.status !== 'dirty').slice(0, 3)
+  const clean = candidates.filter((s) => s.status !== 'dirty')
+  // Finish details later needs a phone on the profile, and not every demo guest has one.
+  const later = clean.slice(1).find((s) => s.phone)
+  const ready = clean.filter((s) => s !== later).slice(0, 2)
   const dirty = candidates.find((s) => s.status === 'dirty')
   const early = [
     ...(ready[0] ? [{ stay: ready[0], who: chiamaka, time: '07:20', photo: true }] : []),
-    ...(ready[1]
-      ? [{ stay: ready[1], who: chiamaka, time: '07:40', photo: false, later: true }]
-      : []),
+    ...(later ? [{ stay: later, who: chiamaka, time: '07:40', photo: false, later: true }] : []),
     ...(dirty ? [{ stay: dirty, who: chiamaka, time: '08:00', photo: true }] : []),
-    ...(ready[2] ? [{ stay: ready[2], who: tunde, time: '08:15', photo: false }] : []),
+    ...(ready[1] ? [{ stay: ready[1], who: tunde, time: '08:15', photo: false }] : []),
   ]
   const earlyNames: string[] = []
   let unfinished = ''

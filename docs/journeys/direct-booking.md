@@ -62,7 +62,7 @@
 
 8d. **Chidi presses "I've paid".**
    - *Does:* transfers from his bank app, then taps **I've paid**.
-   - *Sees:* "The hotel is checking for your transfer. Your room stays held. This page changes by itself when they confirm, and you can close it and come back." **Send your receipt on WhatsApp** opens the hotel's number with his booking number, name, dates and amount typed in.
+   - *Sees:* "The hotel is checking for your transfer. We hold your room until 16:30 today while they check. This page changes by itself when they confirm, and you can close it and come back. If they haven't confirmed by then, the room goes back on sale." If he cancels now, the question and the cancelled page say what becomes of money already sent, by the terms he booked on: all of it back, or the first night kept. **Send your receipt on WhatsApp** opens the hotel's number with his booking number, name, dates and amount typed in.
    - *Behind the scenes:* the desk's bell says "Guest says they paid by transfer · ₦… · Chidi Nwosu"; his booking moves to the top of **Transfers to confirm** and is held an hour longer.
 
 8e. **The desk confirms what it sees in the bank.**

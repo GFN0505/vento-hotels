@@ -507,6 +507,16 @@ export const reservationDetailSchema = z.object({
       holdUntil: z.iso.datetime(),
     })
     .nullable(),
+  // Held for a bank transfer (decision 0055) whose guest pressed "I've paid", not confirmed by the
+  // hotel. `split`: cancelled online by the guest, what the hotel keeps of it and sends back if it
+  // still arrives, by the terms booked on (B10).
+  saidPaid: z
+    .object({
+      amount: z.string(),
+      at: z.iso.datetime(),
+      split: z.object({ kept: z.string(), back: z.string() }).nullable(),
+    })
+    .nullable(),
   // Decision 0056: reserved free on the booking site, held until the cut-off unless the desk keeps it.
   freeHold: z.object({ status: z.enum(SITE_HOLD_STATUSES), until: z.iso.datetime() }).nullable(),
   // Stage 4 brick 5: booked on an OTA through the channel manager.

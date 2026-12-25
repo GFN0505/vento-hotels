@@ -65,6 +65,7 @@ const transfer = (patch: Partial<SiteTransfer> = {}): SiteTransfer => ({
   holdUntilText: '16:30',
   saidPaidAt: null,
   whatsAppUrl: 'https://wa.me/2348012345678?text=Hello',
+  ifSent: { kept: '0.00', keptText: null, backText: '₦81,000.00' },
   bookAgain: '/book/kora-victoria-island',
   ...patch,
 })
@@ -479,10 +480,24 @@ describe('a booking', () => {
 
   it("never tells a guest who said they'd paid that there's no money to get back", () => {
     const said = { saidPaidAt: '2026-12-08T14:00:00.000Z' }
-    expect(cancelQuestion(held(said))).toContain('message the hotel to get it back')
-    expect(page(held({ ...said, status: 'ended' }, 'cancelled'))).toContain(
-      'If you already sent the transfer',
+    expect(cancelQuestion(held(said))).toContain(
+      'If you already sent ₦81,000.00, you get it all back. Message the hotel',
     )
+    expect(page(held({ ...said, status: 'ended' }, 'cancelled'))).toContain('you get it all back')
+  })
+
+  it('repeats what is kept, on the question and on the cancelled page (B10)', () => {
+    const said = { saidPaidAt: '2026-12-08T14:00:00.000Z' }
+    const all = { ifSent: { kept: '81000.00', keptText: '₦81,000.00', backText: null } }
+    const some = { ifSent: { kept: '81000.00', keptText: '₦81,000.00', backText: '₦189,000.00' } }
+    const kept = 'the hotel keeps it, as agreed when you booked.'
+    expect(cancelQuestion(held({ ...said, ...all }))).toContain(kept)
+    expect(page(held({ ...said, ...all, status: 'ended' }, 'cancelled'))).toContain(kept)
+    expect(cancelQuestion(held({ ...said, ...some }))).toContain(
+      'the hotel keeps ₦81,000.00 and sends you ₦189,000.00 back',
+    )
+    // Not pressed "I've paid": it costs nothing unless the money is on its way.
+    expect(cancelQuestion(held(all))).toMatch(/^Cancelling costs nothing if you haven't sent/)
   })
 
   it('says a no-show is over, with what is owed back', () => {
@@ -527,6 +542,9 @@ describe('pay by transfer', () => {
     const said = { saidPaidAt: '2026-12-08T14:00:00.000Z' }
     const html = transferPage(held(said))
     expect(html).toContain('The hotel is checking for your transfer')
+    // B11: how long it holds, and what happens then.
+    expect(html).toContain('We hold your room until 16:30 while they check.')
+    expect(html).toContain('the room goes back on sale')
     expect(html).toContain('Send your receipt on WhatsApp')
     expect(html).not.toContain("I've paid")
     expect(transferPage(held({ ...said, whatsAppUrl: 'https://evil.example' }))).not.toContain(

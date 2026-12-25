@@ -30,6 +30,7 @@ import { onSiteNoShow } from '../../booking-site/paid.ts'
 import type { Database } from '../../db/client.ts'
 import { reservationChanges, reservations, stays } from '../../db/schema/reservations.ts'
 import { type Access, can, personOf } from '../../tenancy/access.ts'
+import { endTransferHoldInTx } from '../../transfer-holds/release.ts'
 import { type BookingHotel, readBookingHotel, type Tx } from '../context.ts'
 import { addBooked, lockInventory } from '../locks.ts'
 import { settleOverbooked } from '../overbooked.ts'
@@ -266,6 +267,8 @@ async function endInTx(
         updatedAt: now,
       })
       .where(eq(reservations.id, loaded.reservation.id))
+    // A transfer still awaited ends with the booking: its guest is no longer asked to pay.
+    await endTransferHoldInTx(tx, loaded.reservation.id, `Booking ${status.replace('_', ' ')}`)
   }
   await addBooked(tx, scope, releaseCounts(keys))
   // Stage 4 brick 5: an overbooked booking ended is no longer short; others on its nights may fit.
