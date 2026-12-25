@@ -24,6 +24,7 @@ import type { Database } from '../db/client.ts'
 import { isUniqueViolation, violatedConstraint } from '../db/errors.ts'
 import { members, users } from '../db/schema/auth.ts'
 import { bills, suppliers } from '../db/schema/payables.ts'
+import { securityAlert } from '../email/vento.ts'
 import { groupHotels } from '../finance/context.ts'
 import { logger } from '../observability/log.ts'
 import { takeReveal } from '../privacy/reveal-limit.ts'
@@ -410,11 +411,26 @@ async function emailOwners(deps: SupplierDeps, access: Access, notice: BankNotic
     .from(members)
     .innerJoin(users, eq(users.id, members.userId))
     .where(and(eq(members.organizationId, access.organizationId), eq(members.role, 'owner')))
-  const link = deps.webOrigin ? ` See Suppliers: ${deps.webOrigin}/finance/suppliers` : ''
-  const text = `${access.userName} changed the bank details of ${notice.name}: ${notice.before ?? 'none'} → ${notice.after ?? 'none'}. Check with the supplier before the next payment.${link}`
+  const url = deps.webOrigin ? `${deps.webOrigin}/finance/suppliers` : null
+  const said = `${access.userName} changed the bank details of ${notice.name}: ${notice.before ?? 'none'} → ${notice.after ?? 'none'}. Check with the supplier before the next payment.`
+  const message = securityAlert({
+    subject: `Bank details changed for ${notice.name}`,
+    text: url ? `${said} See Suppliers: ${url}` : said,
+    title: 'Supplier bank details changed',
+    body: [
+      `${access.userName} changed the bank details of ${notice.name}. Check with the supplier before the next payment.`,
+    ],
+    rows: [
+      { label: 'Supplier', value: notice.name },
+      { label: 'Before', value: notice.before ?? 'none' },
+      { label: 'Now', value: notice.after ?? 'none', strong: true },
+      { label: 'Changed by', value: access.userName },
+    ],
+    button: url ? { label: 'See Suppliers', url } : null,
+  })
   for (const { email } of owners) {
     try {
-      await deps.email.send({ to: email, subject: `Bank details changed for ${notice.name}`, text })
+      await deps.email.send({ to: email, ...message })
     } catch (error) {
       // The change is saved and audited; the owner's daily report still lists it.
       logger.error({ err: error }, 'Supplier bank change email not queued')

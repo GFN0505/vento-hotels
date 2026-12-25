@@ -367,6 +367,7 @@ const audit = (context: RequestContext) => ({
   email: context.email,
   anyTime: context.nightAuditAnyTime ?? false,
   allFeatures: context.allFeatures ?? false,
+  webOrigin: context.webOrigin,
 })
 
 // What the channel manager needs from a request's context (Stage 4 brick 4).

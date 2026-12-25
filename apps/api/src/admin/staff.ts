@@ -9,6 +9,7 @@ import { and, asc, count, eq, gt, isNotNull, ne, sql } from 'drizzle-orm'
 import type { Database } from '../db/client.ts'
 import { accounts, members, sessions, twoFactors, users } from '../db/schema/auth.ts'
 import { staffAccounts, staffInvitations } from '../db/schema/platform.ts'
+import { staffInvite } from '../email/vento.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import { recordActivity, SETUP_ACTOR, type StaffActor } from './activity.ts'
 import { closeOpenViews } from './support-views.ts'
@@ -121,8 +122,11 @@ export async function inviteStaff(
   const { token } = await deps.db.transaction((tx) => createInvitation(tx, by, input))
   await deps.email.send({
     to: input.email,
-    subject: 'Join the Vento team',
-    text: `${by.name} invited you to the Vento admin. Use this link within ${STAFF_INVITE_HOURS} hours to choose a password and set up two-step sign-in.\n${joinLink(deps.origin, token)}`,
+    ...staffInvite({
+      inviter: by.name,
+      hours: STAFF_INVITE_HOURS,
+      url: joinLink(deps.origin, token),
+    }),
   })
   return { ok: true as const }
 }
