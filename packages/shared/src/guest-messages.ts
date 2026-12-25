@@ -263,6 +263,7 @@ export const DEFAULT_TEMPLATES: Record<GuestMessageKind, TemplateTexts> = {
     ].join('\n'),
     smsText: [
       '{hotel_name}: Hello {guest_first_name}, your booking is confirmed. {room_type}, {arrival_date} · {nights}, {total} incl. taxes. Confirmation {reservation_number}.',
+      'Your room is held until {held_until}.',
       '{manage_link}',
     ].join('\n'),
   },

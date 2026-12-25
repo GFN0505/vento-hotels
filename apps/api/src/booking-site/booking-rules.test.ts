@@ -20,11 +20,15 @@ import { siteBookings } from '../db/schema/booking-site.ts'
 import { guestMessages } from '../db/schema/guest-messages.ts'
 import { notifications } from '../db/schema/notifications.ts'
 import { reservations, roomTypeInventory, stays } from '../db/schema/reservations.ts'
+import { properties } from '../db/schema/tenancy.ts'
 import { transferHolds } from '../db/schema/transfer-holds.ts'
 import { switchFeature } from '../features/switches.ts'
 import { type KoraFolios, koraFolios, openShift } from '../folios/testing.ts'
+import { loadFacts } from '../guest-messages/facts.ts'
 import { scheduleDue } from '../guest-messages/schedule.ts'
+import { stillWanted } from '../guest-messages/send.ts'
 import { setPaystackOn } from '../paystack/switch.ts'
+import type { Access } from '../tenancy/access.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
 import { createTestApp } from '../test/harness.ts'
 import { moveFreeHold, releaseFreeHold } from './free-hold.ts'
@@ -222,6 +226,10 @@ describe.skipIf(!url)('booking rules', { timeout: 180_000 }, () => {
       expect(both.filter((outcome) => outcome === 'released')).toHaveLength(1)
       expect(await statusOf(reservation.id)).toBe('cancelled')
       expect(await bookedOn(day(60))).toBe(before)
+      // The guest is really told, though the booking is cancelled by then.
+      const facts = await loadFacts(t.db, reservation.id)
+      expect(facts && stillWanted(facts, 'room_released')).toBeNull()
+      expect(facts && stillWanted(facts, 'confirmation')).toBe('Booking cancelled')
       expect(
         (await kindsOf(reservation.id)).filter((kind) => kind === 'room_released'),
       ).toHaveLength(1)
@@ -256,8 +264,26 @@ describe.skipIf(!url)('booking rules', { timeout: 180_000 }, () => {
 
     it('follows the arrival date when the desk moves the stay', async () => {
       const { reservation } = await book({ arrival: day(66), reserve: 'free' })
-      await t.db.transaction((tx) => moveFreeHold(tx, reservation.id, day(68), ZONE))
+      const desk = {
+        organizationId: k.orgId,
+        userId: k.frontDesk.userId,
+        memberId: k.frontDesk.memberId,
+        userName: 'Front desk',
+      } as Access
+      const move = (from: string, to: string) =>
+        t.db.transaction((tx) => moveFreeHold(tx, desk, reservation.id, { from, to }, ZONE))
+      await move(day(66), day(68))
       expect((await siteRow(reservation.id))?.releaseAt).toEqual(lagos(day(68), '18:00'))
+      const [event] = await auditFor(t, k.orgId, 'site_booking.hold_moved')
+      expect(event?.entityId).toBe(reservation.id)
+      // Held to midnight for a late guest: a change that keeps the arrival date leaves it alone.
+      const midnight = lagos(day(69), '00:00')
+      await t.db
+        .update(siteBookings)
+        .set({ releaseAt: midnight })
+        .where(eq(siteBookings.reservationId, reservation.id))
+      await move(day(68), day(68))
+      expect((await siteRow(reservation.id))?.releaseAt).toEqual(midnight)
     })
 
     it('takes "I’m still coming" on the arrival day only', async () => {
@@ -348,6 +374,66 @@ describe.skipIf(!url)('booking rules', { timeout: 180_000 }, () => {
       const cancelled = await cancel(done.manageToken, { charge: charge?.amount })
       expect(cancelled.status).toBe(200)
       expect(cancelled.body).toMatchObject({ status: 'cancelled', refund: null })
+    })
+  })
+
+  describe('the charge and the refund', () => {
+    afterAll(() => setPayment())
+
+    it('charges exactly a percentage deposit across rooms, to the kobo', async () => {
+      const priced = await t.rpc(k.gm.cookie, 'rates/setDates', {
+        ratePlanId: k.bar.id,
+        batchId: newId(),
+        roomTypeIds: [k.types.dlk.id],
+        from: day(80),
+        to: day(81),
+        prices: [{ roomTypeId: k.types.dlk.id, price: '80625' }],
+      })
+      expect(priced.status).toBe(200)
+      await setPayment({ depositRule: 'percent', depositPercent: '33.33' })
+      const { reservation } = await book({ arrival: day(80), rooms: 3, reserve: 'guarantee' })
+      const rows = await t.db.select().from(stays).where(eq(stays.reservationId, reservation.id))
+      const charge = rows.reduce(
+        (sum, row) => sum.plus((row.terms as { penaltyAmount: string }).penaltyAmount),
+        dec('0'),
+      )
+      expect(rows).toHaveLength(3)
+      expect(charge.toFixed(2)).toBe(reservation.depositDue)
+    })
+
+    it('keeps only the first night of a 100% deposit', async () => {
+      await setPayment({ depositRule: 'percent', depositPercent: '100' })
+      const { reservation, stay } = await book({ reserve: 'guarantee' })
+      expect(reservation.depositDue).toBe(reservation.quotedTotal)
+      expect(stay.terms).toMatchObject({ cancellation: { penalty: { kind: 'first_night' } } })
+    })
+
+    it("lists a no-show's refund for the desk and shows it to the guest", async () => {
+      await setPayment({ payment: 'full' })
+      const today = day(0)
+      await t.db.update(properties).set({ businessDate: today }).where(eq(properties.id, k.vi.id))
+      const { done, reservation, stay } = await book({ arrival: today, reserve: 'guarantee' })
+      await payTransfer(reservation.id)
+      const [now] = await t.db.select().from(stays).where(eq(stays.id, stay.id))
+      const marked = await t.rpc<{ message?: string }>(
+        k.frontDesk.cookie,
+        'reservations/markNoShow',
+        { idempotencyKey: newId(), reservationId: reservation.id, version: now?.version },
+      )
+      expect(marked.data.message).toBeUndefined()
+      expect(marked.status).toBe(200)
+      const page = await call<SiteBooking>(`/api/book/manage/${done.manageToken}`)
+      expect(page.body).toMatchObject({ status: 'no_show', refund: { status: 'due' } })
+      const told = await t.db
+        .select()
+        .from(notifications)
+        .where(eq(notifications.organizationId, k.orgId))
+      expect(
+        told.some((n) => {
+          const text = JSON.stringify(n)
+          return text.includes(reservation.number) && text.includes('no_show')
+        }),
+      ).toBe(true)
     })
   })
 

@@ -31,13 +31,20 @@ export const FREE_POLICY: CancellationPolicy = {
   penalty: { kind: 'first_night' },
 }
 
+// A deposit of 100% is full payment by another name.
+const keepsPercent = (
+  setting: SitePaymentSetting,
+): setting is Extract<SitePaymentSetting, { depositRule: 'percent' }> =>
+  setting.payment === 'deposit' &&
+  setting.depositRule === 'percent' &&
+  dec(setting.depositPercent).lessThan(100)
+
 // After the free time the deposit is kept: the first night, or the percentage asked. Full payment
 // keeps the first night only (a reasonable charge, FCCPA 2018 s.120), and the rest is refunded.
 export function guaranteePolicy(site: Site, setting: SitePaymentSetting): CancellationPolicy {
-  const penalty =
-    setting.payment === 'deposit' && setting.depositRule === 'percent'
-      ? { kind: 'percent_of_stay' as const, percent: dec(setting.depositPercent).toString() }
-      : { kind: 'first_night' as const }
+  const penalty = keepsPercent(setting)
+    ? { kind: 'percent_of_stay' as const, percent: dec(setting.depositPercent).toString() }
+    : { kind: 'first_night' as const }
   return { kind: 'free_until', hours: site.guaranteeFreeHours, penalty }
 }
 
@@ -94,7 +101,7 @@ export function reserveView(
 }
 
 const keptWords = (setting: SitePaymentSetting) =>
-  setting.payment === 'deposit' && setting.depositRule === 'percent'
+  keepsPercent(setting)
     ? `${dec(setting.depositPercent).toNumber()}% of the stay`
     : 'the first night'
 

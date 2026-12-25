@@ -417,7 +417,13 @@ export async function modifyInTx(
       updatedAt: now,
     })
     .where(eq(reservations.id, loaded.reservation.id))
-  await moveFreeHold(tx, loaded.reservation.id, arrivals[0] ?? input.arrival, hotel.timeZone)
+  await moveFreeHold(
+    tx,
+    access,
+    loaded.reservation.id,
+    { from: loaded.reservation.arrival, to: arrivals[0] ?? input.arrival },
+    hotel.timeZone,
+  )
   await addBooked(tx, scope, net)
   // Stage 4 brick 5: an overbooked reservation clears when its nights fit again (or is flagged, for
   // a channel's change past the limit); others waiting on the nights released may now fit.

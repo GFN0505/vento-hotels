@@ -26,7 +26,7 @@ import { readBookingHotel, type Tx } from '../reservations/context.ts'
 import type { Access } from '../tenancy/access.ts'
 import { holdTimeWords } from '../transfer-holds/guest.ts'
 import { receivedOn } from '../transfer-holds/release.ts'
-import { siteAccess } from './access.ts'
+import { SITE_ACTOR, siteAccess } from './access.ts'
 import { SiteProblem } from './errors.ts'
 import { freeHoldEnd } from './reserve.ts'
 
@@ -161,13 +161,16 @@ export async function keepRoom(
 // cut-off. In the caller's transaction, under the reservation's lock.
 export async function moveFreeHold(
   tx: Tx,
+  access: Access,
   reservationId: string,
-  arrival: string,
+  arrival: { from: string; to: string },
   timeZone: string,
   now = new Date(),
 ): Promise<void> {
+  // Another change to the stay leaves a late guest's own time alone.
+  if (arrival.from === arrival.to) return
   const row = await lockRow(tx, reservationId)
-  if (!holding(row) || calendarDateIn(timeZone, row.releaseAt) === arrival) return
+  if (!holding(row)) return
   const [site] = await tx
     .select()
     .from(bookingSites)
@@ -178,10 +181,19 @@ export async function moveFreeHold(
       ),
     )
   if (!site) return
+  const releaseAt = freeHoldEnd(site, { timeZone }, arrival.to, now)
   await tx
     .update(siteBookings)
-    .set({ releaseAt: freeHoldEnd(site, { timeZone }, arrival, now), updatedAt: now })
+    .set({ releaseAt, updatedAt: now })
     .where(eq(siteBookings.id, row.id))
+  await recordAudit(tx, access, {
+    action: 'site_booking.hold_moved',
+    entityType: 'reservation',
+    entityId: reservationId,
+    propertyId: row.propertyId,
+    before: { arrival: arrival.from, heldUntil: row.releaseAt.toISOString() },
+    after: { arrival: arrival.to, heldUntil: releaseAt.toISOString() },
+  })
 }
 
 class NotDue extends Error {}
@@ -204,7 +216,22 @@ export async function releaseFreeHold(
     await db.transaction(async (tx) => {
       await loadForChange(tx, access, due.reservationId, true)
       const row = await lockRow(tx, due.reservationId)
-      if (holding(row)) await settle(tx, row, status, now)
+      if (!holding(row)) return
+      await settle(tx, row, status, now)
+      await recordSystemAudit(
+        tx,
+        due.organizationId,
+        {
+          action: status === 'kept' ? 'site_booking.room_kept' : 'site_booking.hold_ended',
+          entityType: 'reservation',
+          entityId: due.reservationId,
+          propertyId: due.propertyId,
+          businessDate: hotel.businessDate,
+          before: { hold: 'holding', heldUntil: row.releaseAt.toISOString() },
+          after: { hold: status },
+        },
+        SITE_ACTOR,
+      )
     })
     return status
   }

@@ -193,9 +193,13 @@ async function record(deps: MessageDeps, row: Row, outcome: Outcome, now: Date) 
 }
 
 // Why a message no longer goes, or null when it still should.
-function stillWanted(facts: MessageFacts, kind: GuestMessageKind): string | null {
+export function stillWanted(facts: MessageFacts, kind: GuestMessageKind): string | null {
   const status = facts.reservation.status
-  if (status === 'cancelled' || status === 'no_show') return 'Booking cancelled'
+  const ended = status === 'cancelled' || status === 'no_show'
+  // These two say the booking was released: they go only once it is.
+  const release = kind === 'room_released' || kind === 'transfer_released'
+  if (release && !ended) return 'Booking is on again'
+  if (ended && !release) return 'Booking cancelled'
   if (kind === 'pre_arrival' && status !== 'confirmed') return 'Checked in already'
   if (!templateTexts(facts, kind).on) return 'Switched off in Templates'
   if (kind === 'review_request') {

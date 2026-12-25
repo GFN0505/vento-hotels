@@ -136,7 +136,8 @@ export async function afterSitePayment(tx: Tx, paid: Paid): Promise<void> {
 }
 
 // The guest cancelled online, at the charge they agreed (decision 0056; "0.00" is free): an unpaid
-// hold ends with it; what was received above the charge, by any way of paying, stays as credit and is listed for the desk to refund through the refund path.
+// hold ends with it; what was received above the charge, by any way of
+// paying, stays as credit and is listed for the desk to refund through the refund path.
 export async function onSiteCancel(tx: Tx, loaded: Loaded, charge = '0.00'): Promise<void> {
   const { reservation } = loaded
   // Decision 0055: a booking held for a transfer ends its hold with it.
@@ -160,21 +161,34 @@ export async function onSiteCancel(tx: Tx, loaded: Loaded, charge = '0.00'): Pro
       'Cancelled by the guest online',
     )
   }
+  await tellRefund(tx, loaded, charge, 'cancelled')
+}
+
+async function tellRefund(tx: Tx, loaded: Loaded, charge: string, why: 'cancelled' | 'no_show') {
+  const { reservation } = loaded
   const owed = dec(await receivedOn(tx, reservation.id)).minus(charge)
   if (owed.lessThanOrEqualTo(0)) return
   await notify(tx, {
     organizationId: reservation.organizationId,
     propertyId: reservation.propertyId,
-    eventKey: `cancelled:${reservation.id}`,
+    eventKey: `${why}:${reservation.id}`,
     subject: {
       kind: 'site_refund_due',
       reservationId: reservation.id,
       number: reservation.number,
       guestName: `${loaded.guest.firstName} ${loaded.guest.lastName}`.trim(),
       amount: toAmount(owed),
-      why: 'cancelled',
+      why,
     },
   })
+}
+
+// A no-show who paid more than the hotel keeps: the rest is listed for the desk to refund, as when a
+// guest cancels online.
+export async function onSiteNoShow(tx: Tx, loaded: Loaded, charge: string): Promise<void> {
+  const { reservation } = loaded
+  if (!(await lockBooking(tx, reservation.id))) return
+  await tellRefund(tx, loaded, charge, 'no_show')
 }
 
 export class HoldNotDue extends Error {}

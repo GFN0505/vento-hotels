@@ -121,8 +121,9 @@ export const notificationSubjectSchema = z.discriminatedUnion('kind', [
     number: z.string(),
     guestName: z.string(),
     amount: z.string(),
-    // released: paid after the unpaid hold was released; cancelled: the guest cancelled online.
-    why: z.enum(['released', 'cancelled']),
+    // released: paid after the unpaid hold was released; cancelled: the guest cancelled online;
+    // no_show: they never came and paid more than the hotel keeps.
+    why: z.enum(['released', 'cancelled', 'no_show']),
   }),
   z.object({
     kind: z.literal('transfer_said_paid'),

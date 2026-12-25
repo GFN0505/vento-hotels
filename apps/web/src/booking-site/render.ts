@@ -378,7 +378,8 @@ export function renderDone(booking: SiteBooking, manageHref: string): string {
 
 // Manage booking, from the private link.
 export function renderManage(booking: SiteBooking, confirming = false, error = ''): string {
-  const cancelled = booking.status === 'cancelled'
+  const noShow = booking.status === 'no_show'
+  const cancelled = booking.status === 'cancelled' || noShow
   const pay = booking.payment
   const released = cancelled && pay?.status === 'released'
   const awaiting = !cancelled && pay?.status === 'awaiting'
@@ -389,7 +390,9 @@ export function renderManage(booking: SiteBooking, confirming = false, error = '
     : released
       ? 'Booking released'
       : cancelled
-        ? 'Booking cancelled'
+        ? noShow
+          ? 'We missed you'
+          : 'Booking cancelled'
         : booking.transfer?.status === 'confirmed'
           ? `You're booked, ${esc(booking.firstName)}`
           : 'Your booking'
@@ -425,6 +428,9 @@ export function cancelAction(booking: SiteBooking, confirming: boolean): string 
 
 function manageWords(booking: SiteBooking): string {
   const pay = booking.payment
+  if (booking.status === 'no_show') {
+    return `You didn't arrive, so this booking has ended. ${refundWords(booking)}`
+  }
   if (booking.status === 'cancelled') {
     if (releasedAtCutOff(booking)) {
       return `We held your room until ${booking.freeHold?.untilText}, and it's now back on sale. Nothing to pay.`

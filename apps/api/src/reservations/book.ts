@@ -513,6 +513,21 @@ export async function bookInTx(
       cancellation: cancellationTerms(sitePolicy, amounts, hotel),
     }
   }
+  const stayTerms = input.stays.map((stay, index) => termsFor(stay, priced[index] as PricedStay))
+  // A percentage is rounded once on the whole booking for the deposit but per room for the charge:
+  // the last room takes the difference, so the two always match (decision 0056).
+  const last = stayTerms.at(-1)
+  if (
+    sitePay &&
+    sitePolicy?.kind === 'free_until' &&
+    sitePolicy.penalty.kind === 'percent_of_stay' &&
+    last
+  ) {
+    const rest = stayTerms
+      .slice(0, -1)
+      .reduce((s, t) => s.minus(t.cancellation.penalty), dec(sitePay.amount))
+    last.cancellation = { ...last.cancellation, penalty: toAmount(rest) }
+  }
   const guarantee = byCompany ? 'company' : deposits.length ? 'deposit' : 'none'
   const depositDue = deposits.length
     ? toAmount(deposits.reduce((sum, d) => sum.plus(d.amount), dec('0')))
@@ -574,7 +589,7 @@ export async function bookInTx(
     const approval = approved[index] ?? null
     const stayId = stayIds[index] ?? newId()
     const discount = result.discount
-    const { terms, cancellation } = termsFor(stay, result)
+    const { terms, cancellation } = stayTerms[index] ?? termsFor(stay, result)
     const broken = breaksFor(result.quote.breaks, input.source)[0]
     await tx.insert(stays).values({
       id: stayId,

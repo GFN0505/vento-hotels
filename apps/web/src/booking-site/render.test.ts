@@ -304,6 +304,15 @@ describe('reserve free or guarantee', () => {
     expect(renderManage(with_({}), true)).toContain('Your room goes back on sale.')
   })
 
+  it('says a no-show is over, with what is owed back', () => {
+    const html = renderManage(
+      with_({ refund: { status: 'due', amountText: '₦81,000', whatsAppUrl: null } }, 'no_show'),
+    )
+    expect(html).toContain('We missed you')
+    expect(html).toContain('₦81,000 back')
+    expect(html).not.toContain('data-cancel')
+  })
+
   it("asks for the guest's account while a refund is due, and never links elsewhere", () => {
     const due = (whatsAppUrl: string) =>
       renderManage(
