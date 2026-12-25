@@ -452,8 +452,11 @@ test.describe
       await blessing.context().close()
 
       await grace.goto('/inspections')
-      await expect(grace.getByRole('heading', { name: 'Inspections · 1' })).toBeVisible()
-      await grace.getByRole('region', { name: 'To inspect' }).getByRole('button').first().click()
+      // By name: rooms the demo has Grace marking clean herself wait on her list for someone else.
+      await grace
+        .getByRole('region', { name: 'To inspect' })
+        .getByRole('button', { name: /^Room 502/ })
+        .click()
       await grace.getByRole('button', { name: 'Pass · 502 inspected' }).click()
       await expect(grace.getByText('502 inspected', { exact: true })).toBeVisible()
       await grace.goto('/housekeeping')

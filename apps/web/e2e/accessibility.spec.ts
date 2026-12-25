@@ -735,7 +735,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('heading', { name: /^Good/ }).waitFor()
       if (theme === 'dark') await switchToDarkMode(page)
       await page.goto('/inspections')
-      await page.getByText(/No rooms waiting for inspection/).waitFor()
+      // Not empty: 303 and 408 are there, marked clean by Grace herself ("You cleaned it").
+      await page.getByRole('heading', { name: 'Inspections · 2' }).waitFor()
       await expectAccessible(page)
       // Blessing finishes 502.
       await page.context().clearCookies()
@@ -751,7 +752,7 @@ for (const theme of ['light', 'dark'] as const) {
       await signIn(page, `grace@${domain}`, 'Demo-pass-42!')
       await page.getByRole('heading', { name: /^Good/ }).waitFor()
       await page.goto('/inspections')
-      await page.getByRole('heading', { name: 'Inspections · 1' }).waitFor()
+      await page.getByRole('heading', { name: 'Inspections · 3' }).waitFor()
       await expectAccessible(page)
       await page.getByRole('button', { name: /^Room 502/ }).click()
       await page.getByRole('heading', { name: 'Inspect 502' }).waitFor()
