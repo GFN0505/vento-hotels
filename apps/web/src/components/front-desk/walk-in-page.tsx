@@ -12,6 +12,7 @@ import {
   type AvailabilityRoomType,
   addDays,
   type BookablePlan,
+  breaksFor,
   type CreateReservationInput,
   dec,
   faultWords,
@@ -136,8 +137,8 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
   const [roomId, setRoomId] = useState<string | undefined>(restored?.roomId)
   const [pickingRoom, setPickingRoom] = useState(false)
   const [planId, setPlanId] = useState<string | undefined>(restored?.planId)
-  // Booking through a restriction (e.g. the Festive season's 2-night minimum on a 1-night walk-in)
-  // needs a reason, as on the booking sheet.
+  // Booking through a restriction (a closed date) needs a reason, as on the booking sheet. A minimum
+  // stay never applies to a walk-in (decision 0054).
   const [restrictionReason, setRestrictionReason] = useState(restored?.restrictionReason ?? '')
   const [discount, setDiscount] = useState<DiscountDraft | null>(restored?.discount ?? null)
   const [discountJustOpened, setDiscountJustOpened] = useState(false)
@@ -395,7 +396,8 @@ function HotelWalkIn({ hotel }: { hotel: Property }) {
     photoRequired && photo.kind === 'none' ? 'Take a photo of the ID, or upload a scan.' : undefined
   const nights = nightsBetween(arrival, departure)
   const overLimit = Boolean(quote.data?.discount && !quote.data.discount.within)
-  const broken = quote.data?.breaks[0]
+  // Decision 0054: a walk-in's minimum stay doesn't apply; closed dates still do.
+  const broken = quote.data ? breaksFor(quote.data.breaks, 'walk_in')[0] : undefined
   const reasonProblem =
     broken && restrictionReason.trim().length < 3
       ? `Give a reason for booking through ${RESTRICTION_WORDS[broken.kind]}.`

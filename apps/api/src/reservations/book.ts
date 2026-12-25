@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { ORPCError } from '@orpc/server'
 import {
   addDays,
+  breaksFor,
   CONTACT_MESSAGE,
   type CreateReservationInput,
   createReservationSchema,
@@ -431,7 +432,7 @@ export async function bookInTx(
   for (const [index, stay] of input.stays.entries()) {
     const quote = await quoteStay(tx, access, { propertyId: hotel.id, ...stay })
     requireBookablePlan(quote, corporate, agent)
-    const broken = quote.breaks[0]
+    const broken = breaksFor(quote.breaks, input.source)[0]
     if (broken && !stay.restrictionReason && !channel) {
       throw restrictionReasonRequired(broken.kind, broken.date)
     }
@@ -553,7 +554,7 @@ export async function bookInTx(
     const approval = approved[index] ?? null
     const stayId = stayIds[index] ?? newId()
     const discount = result.discount
-    const broken = result.quote.breaks[0]
+    const broken = breaksFor(result.quote.breaks, input.source)[0]
     await tx.insert(stays).values({
       id: stayId,
       ...scope,

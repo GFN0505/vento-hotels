@@ -568,3 +568,9 @@ export function suggestBookingPrefix(name: string, taken: readonly string[]): st
 export function stayNights(arrival: CalendarDate, count: number): CalendarDate[] {
   return Array.from({ length: count }, (_, i) => addDays(arrival, i))
 }
+
+// Decision 0054: a walk-in is booked for the nights the guest is here, so a plan's minimum stay
+// never stops it (nor asks a reason). Closed and closed-to-arrival still do.
+export function breaksFor<T extends { kind: string }>(breaks: readonly T[], source: string): T[] {
+  return source === 'walk_in' ? breaks.filter((b) => b.kind !== 'min_stay') : [...breaks]
+}

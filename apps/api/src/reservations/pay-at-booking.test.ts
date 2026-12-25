@@ -21,7 +21,9 @@ describe.skipIf(!url)('paid at booking (decision 0053)', () => {
 
   beforeAll(async () => {
     k = await koraFolios(t)
-    nrf = await nonRefundable(t, k as never, k.bar.id, { reason: 'New non-refundable plan for the test' })
+    nrf = await nonRefundable(t, k as never, k.bar.id, {
+      reason: 'New non-refundable plan for the test',
+    })
     await openShift(t, k, k.frontDesk)
     stay = {
       roomTypeId: k.types.dlk.id,
@@ -34,8 +36,21 @@ describe.skipIf(!url)('paid at booking (decision 0053)', () => {
     expect(due).toBe(quoted.data.totals.total)
   })
 
-  const count = async () => (await t.db.select({ id: reservations.id }).from(reservations)).length
-  const paid = async () => (await t.db.select({ id: payments.id }).from(payments)).length
+  // Only this group's rows: other test files book in the same database at the same time.
+  const count = async () =>
+    (
+      await t.db
+        .select({ id: reservations.id })
+        .from(reservations)
+        .where(eq(reservations.organizationId, k.orgId))
+    ).length
+  const paid = async () =>
+    (
+      await t.db
+        .select({ id: payments.id })
+        .from(payments)
+        .where(eq(payments.organizationId, k.orgId))
+    ).length
   const cash = (amount: string) => ({ id: newId(), method: 'cash' as const, amount })
 
   it('books nothing without the payment, or with too little, or with a typed transfer', async () => {
