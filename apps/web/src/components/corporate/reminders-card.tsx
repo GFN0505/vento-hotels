@@ -2,6 +2,7 @@
 // log pattern): the account's Send reminders and Send now for finance and the owner, then every
 // email sent, newest first: when, what, to whom, who sent it (or Automatic) and Delivered or Failed
 // with Resend's reason. Behind the finance switch; city ledger readers only.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   type AccountDetail,
@@ -14,6 +15,7 @@ import {
 import { Mail, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { TD, TH } from '@/components/settings/table-styles'
+import { PageLink } from '@/components/shell/page-link'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Pagination } from '@/components/ui/pagination'
@@ -121,7 +123,7 @@ export function RemindersCard({ account, page, online, onPage, onSendNow }: Prop
         {account.remindersOn && companiesOff.length > 0 ? (
           <p className="text-sm text-text-2">
             Nothing goes automatically from {companiesOff.join(' or ')} until finance turns its Send
-            reminders on in Settings › Companies.
+            reminders on in <PageLink page="companies" />.
           </p>
         ) : null}
       </div>

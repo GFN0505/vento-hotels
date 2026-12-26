@@ -1,8 +1,10 @@
 // Which rate plans the booking site sells (spec flow 1): each on or off at once, never a
 // corporate-only plan. Plans are added and priced in Rate plans.
+
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { BookingSiteSettings } from '@vento/shared'
 import { toast } from 'sonner'
+import { PageNote } from '@/components/shell/page-link'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { orpc } from '@/lib/api'
@@ -34,7 +36,10 @@ export function SitePlans({ settings, canWrite }: Props) {
         </p>
       </div>
       {settings.plans.length === 0 ? (
-        <p className="text-text-2">No rate plans yet. Add one in Rate plans.</p>
+        <p className="text-text-2">
+          No rate plans yet.{' '}
+          <PageNote page="plans" text="Add one in Rates & channels › Rate plans." newTab />
+        </p>
       ) : (
         <ul className="flex flex-col divide-y divide-border">
           {settings.plans.map((plan) => (

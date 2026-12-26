@@ -1,6 +1,7 @@
 // Settings › Taxes and charges (design #27 TaxSetup; spec: stage-1-taxes-and-payment-methods.md). A
 // hotel page: with All hotels it asks for a hotel. Finance and the owner change it; people who
 // price rooms read it.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { TaxSetup, TaxView } from '@vento/shared'
 import { Building2, Plus, Receipt } from 'lucide-react'
@@ -8,6 +9,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { RowsSkeleton } from '@/components/settings/load-states'
 import { NEEDS_CONNECTION, useSettingsOffline } from '@/components/settings/offline-note'
+import { NoHotelNote, PageNote } from '@/components/shell/page-link'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -58,7 +60,7 @@ export function TaxesPage() {
       <div className="flex flex-col gap-6">
         <PageHeader title="Taxes and charges" />
         <EmptyState icon={Building2} tone="brand">
-          You're not on a hotel yet. An owner can give you access from Settings.
+          <NoHotelNote />
         </EmptyState>
       </div>
     )
@@ -246,7 +248,9 @@ function SetUpEmpty({
       <span className="flex flex-col gap-2">
         <span className="text-[15px] font-semibold text-text">No taxes set up</span>
         {lines.map((line) => (
-          <span key={line}>{line}</span>
+          <span key={line}>
+            <PageNote page="hotels" text={line} />
+          </span>
         ))}
         {setup.canEdit ? null : (
           <span>

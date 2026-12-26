@@ -2,6 +2,7 @@
 // by note, and the hand-over aside comparing it live with what the drawer's last shift kept. A
 // difference needs a reason, and above the opener's limit a manager's approval (here by PIN, or in
 // their inbox). Enter opens. Opening needs a connection.
+
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   type ApprovalView,
@@ -16,6 +17,7 @@ import {
 } from '@vento/shared'
 import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { PageNote } from '@/components/shell/page-link'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { PageHeader } from '@/components/ui/page-header'
@@ -190,7 +192,12 @@ export function OpenForm({
       <div className="flex flex-col gap-5">
         <PageHeader title="Open cashier shift" />
         <Card className="p-5 text-text-2">
-          {data.hotel.name} has no cash drawers. Ask finance to add one on Settings › Payments.
+          {data.hotel.name} has no cash drawers.{' '}
+          <PageNote
+            page="payments"
+            text="Add one in Settings › Payments."
+            ask="Ask finance to add one."
+          />
         </Card>
       </div>
     )

@@ -1,12 +1,14 @@
 // Settings › Payments (design #27 PayMethods, with the spec's departures): what the desk can take,
 // where guests transfer to, the hotel's POS terminals and its cash drawers (brick 9). A hotel page.
 // Configuration only.
+
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { BankAccountView, DrawerView, PaymentSetup, PosTerminalView } from '@vento/shared'
 import { Building2 } from 'lucide-react'
 import { useState } from 'react'
 import { RowsSkeleton } from '@/components/settings/load-states'
 import { useSettingsOffline } from '@/components/settings/offline-note'
+import { NoHotelNote } from '@/components/shell/page-link'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -59,7 +61,7 @@ export function PaymentsPage() {
       <div className="flex flex-col gap-6">
         <PageHeader title="Payments" />
         <EmptyState icon={Building2} tone="brand">
-          You're not on a hotel yet. An owner can give you access from Settings.
+          <NoHotelNote />
         </EmptyState>
       </div>
     )

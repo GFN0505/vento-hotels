@@ -2,6 +2,7 @@
 // who may see it, which hotel, and the hotel's rooms. A new hotel opens straight into the builder.
 
 import { Building2 } from 'lucide-react'
+import { NoHotelNote } from '@/components/shell/page-link'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -44,7 +45,7 @@ export function RoomsPage({ search, onSearch }: Props) {
       <div className="flex flex-col gap-6">
         <PageHeader title="Rooms" />
         <EmptyState icon={Building2} tone="brand">
-          You're not on a hotel yet. An owner can give you access from Settings.
+          <NoHotelNote />
         </EmptyState>
       </div>
     )

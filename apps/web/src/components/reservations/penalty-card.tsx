@@ -1,6 +1,7 @@
 // The Penalty card on a cancelled, no-show or late-changed reservation (spec: "Reservation detail";
 // built from the card pattern): amount and basis, To charge / Waiver asked / Waived with who and
 // why, and Waive penalty (managers) or Ask to waive (others), until brick 10 posts it.
+
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   firstNameOf,
@@ -12,6 +13,7 @@ import {
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ApprovalPrompt } from '@/components/approvals/approval-prompt'
+import { PageNote } from '@/components/shell/page-link'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ReasonDialog } from '@/components/ui/reason-dialog'
@@ -39,7 +41,10 @@ export function PenaltyCard({ detail }: { detail: ReservationDetail }) {
       )}
       {detail.end && detail.saidPaid ? (
         <p className="num px-5 pb-4 text-text-2">
-          {saidPaidLine(detail.saidPaid, true, detail.property.timeZone)}
+          <PageNote
+            page="deposits"
+            text={saidPaidLine(detail.saidPaid, true, detail.property.timeZone)}
+          />
         </p>
       ) : null}
     </Card>

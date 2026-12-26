@@ -2,6 +2,7 @@
 // (person, addition or deduction, label, amount, reason), Discard draft (reason), Mark as paid
 // (date and company bank account) and Days worked (brick 15, when attendance isn't used). Each sends the run's version, so a change made meanwhile is
 // never overwritten.
+
 import { useMutation } from '@tanstack/react-query'
 import {
   calendarDateIn,
@@ -12,6 +13,7 @@ import {
 } from '@vento/shared'
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
+import { PageNote } from '@/components/shell/page-link'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog } from '@/components/ui/dialog'
@@ -197,7 +199,14 @@ export function PaidDialog({ run, onClose }: Props) {
           className="max-lg:h-11"
         />
         {run.banks.length === 0 ? (
-          <p className="text-am">Add the company's naira bank account in Finance first.</p>
+          <p className="text-am">
+            <PageNote
+              page="payments"
+              text="Add the company's naira bank account in Settings › Payments first."
+              ask="Ask finance to add the company's naira bank account first."
+              newTab
+            />
+          </p>
         ) : (
           <SelectField
             label="From"

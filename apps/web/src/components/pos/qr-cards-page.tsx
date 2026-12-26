@@ -4,12 +4,14 @@
 // the sheet and nothing else (its own stylesheet hides the bar). Every card carries the same link for
 // now; when guests order from the table (Stage 4) each table's card gets its own, so reprint then.
 // The QR library and this page's styles load only here.
+
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import type { Outlet, PosTable } from '@vento/shared'
 import { ArrowLeft, Printer, QrCode } from 'lucide-react'
 import { useMemo } from 'react'
 import { renderSVG } from 'uqr'
+import { PageNote } from '@/components/shell/page-link'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -175,8 +177,11 @@ function Sheet({
   if (tables && tables.length === 0) {
     return (
       <p className="px-4 py-6 text-text-2">
-        {outlet.name} has no tables yet. Add them in Outlets and tables, or print one card for the
-        outlet.
+        {outlet.name} has no tables yet.{' '}
+        <PageNote
+          page="outlets"
+          text="Add them in Restaurant & bar › Outlets and tables, or print one card for the outlet."
+        />
       </p>
     )
   }

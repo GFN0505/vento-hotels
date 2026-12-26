@@ -69,7 +69,7 @@ function NotADisplay({ board }: { board: Exclude<KitchenBoard, Ready> }) {
     <Notice
       title="This screen isn't a kitchen display yet"
       text={text}
-      link={board.status === 'unregistered'}
+      link={board.status === 'unregistered' || board.status === 'not_display'}
     />
   )
 }
@@ -80,7 +80,7 @@ function Notice({ title, text, link }: { title: string; text: string; link?: boo
       <div className="kds-card">
         <h1>{title}</h1>
         <p>{text}</p>
-        {link ? <Link to="/sign-in">Sign in</Link> : null}
+        {link ? <Link to="/settings/devices">Open Settings › Devices</Link> : null}
       </div>
     </main>
   )

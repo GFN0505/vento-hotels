@@ -1,11 +1,13 @@
 // Guests › Messages is per hotel (UX standard §8): the tabs (Templates for people who set up
 // messages, Message log for reservation readers), the access check, and "Messages are set per
 // hotel. Pick a hotel." with All hotels chosen. Settings and the log are online only.
+
 import { Link } from '@tanstack/react-router'
 import { type Property, RESERVATION_READERS } from '@vento/shared'
 import { Building2, WifiOff } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { FormSkeleton } from '@/components/settings/load-states'
+import { NoHotelNote } from '@/components/shell/page-link'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -83,7 +85,7 @@ export function MessagesHotel({ title, description, allowed, noAccess, children 
       <div className="flex flex-col gap-6">
         <PageHeader title={title} />
         <EmptyState icon={Building2} tone="brand">
-          You're not on a hotel yet. An owner can give you access from Settings.
+          <NoHotelNote />
         </EmptyState>
       </div>
     )
