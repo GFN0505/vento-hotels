@@ -309,6 +309,34 @@ describe('local allow list', () => {
     expect(local.sent.map((m) => m.to)).toEqual(['guest@example.test', 'xowner@example.test'])
   })
 
+  it('sends every variation of an allowed Gmail address for real', async () => {
+    const same = [
+      'jane.owner@gmail.com',
+      'janeowner+guest1@gmail.com',
+      'J.ane.Owner+kora-vi@googlemail.com',
+    ]
+    for (const allow of ['janeowner@gmail.com', 'Jane.Owner+x@googlemail.com']) {
+      const { real, local, provider } = guard(allow)
+      for (const to of same) await provider.send(message(to))
+      expect(real.sent.map((m) => m.to)).toEqual(same)
+      expect(local.sent).toHaveLength(0)
+    }
+  })
+
+  it('holds other Gmail inboxes, malformed addresses and variations outside Gmail', async () => {
+    const { real, local, provider } = guard('janeowner@gmail.com, owner@example.test')
+    const others = [
+      'janeowner2@gmail.com',
+      'janeowner@gmail.com.example.test',
+      'janeowner+a,guest@example.test@gmail.com',
+      'owner+guest@example.test',
+      'o.wner@example.test',
+    ]
+    for (const to of others) await provider.send(message(to))
+    expect(real.sent).toHaveLength(0)
+    expect(local.sent.map((m) => m.to)).toEqual(others)
+  })
+
   it('sends nothing for real with an empty list', async () => {
     for (const allow of [undefined, '', ' , ']) {
       const { real, local, provider } = guard(allow)

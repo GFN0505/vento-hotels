@@ -84,14 +84,19 @@ export class NoEmailProvider implements EmailProvider {
   }
 }
 
-// "a@x.com, B@y.com" → a set of lowercased exact addresses; blank → empty.
+// Gmail delivers every variation of an address to one inbox: dots, "+anything" and googlemail.com
+// (owner, 26 Dec 2026: allow them all). Anything else, or a malformed address, stays exact.
+const GMAIL = /^([a-z0-9.]+)(?:\+[a-z0-9._+-]*)?@(?:gmail|googlemail)\.com$/
+
+function inboxOf(address: string): string {
+  const exact = address.trim().toLowerCase()
+  const name = GMAIL.exec(exact)?.[1]
+  return name ? `${name.replaceAll('.', '')}@gmail.com` : exact
+}
+
+// "a@x.com, B@y.com" → a set of inboxes, lowercased; blank → empty.
 export function allowListOf(value: string | undefined): ReadonlySet<string> {
-  return new Set(
-    (value ?? '')
-      .split(',')
-      .map((address) => address.trim().toLowerCase())
-      .filter(Boolean),
-  )
+  return new Set((value ?? '').split(',').map(inboxOf).filter(Boolean))
 }
 
 // On a local server with a real provider's key in .env (owner, 23 Dec 2026): only the addresses
@@ -115,7 +120,7 @@ export class LocalAllowListEmailProvider implements EmailProvider {
 
   // biome-ignore lint/suspicious/noConfusingVoidType: the same return as EmailProvider.send.
   async send(message: EmailMessage): Promise<SentEmail | undefined | void> {
-    if (this.allowed.has(message.to.trim().toLowerCase())) return this.real.send(message)
+    if (this.allowed.has(inboxOf(message.to))) return this.real.send(message)
     const { logger } = await import('../observability/log.ts')
     logger.info({ subject: message.subject }, 'Email held locally')
     return this.fallback.send(message)
