@@ -171,9 +171,9 @@ function Result({ row, timeZone }: { row: ChannelPushRow; timeZone: string }) {
       {note ? <span className="text-sm text-text-2">{note.trim()}</span> : null}
       {row.providerTaskIds.length > 0 ? (
         <details className="text-sm text-text-2">
-          <summary className="cursor-pointer max-lg:py-2.5">Channex reference</summary>
+          <summary className="cursor-pointer max-lg:py-3">Channex reference</summary>
           {row.providerTaskIds.map((task) => (
-            <span key={task} className="num block break-all select-all">
+            <span key={task} className="num block break-all">
               {task}
             </span>
           ))}
