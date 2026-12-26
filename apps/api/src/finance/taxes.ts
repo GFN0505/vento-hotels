@@ -186,6 +186,25 @@ export async function vatRegisteredOn(db: Reader, hotel: Hotel, date: string) {
   return (await vatRegistration(db, hotel))(date)
 }
 
+// Whether a hotel's taxes were ever set up (its service charge row is made then, at any rate).
+export async function taxesSetUp(
+  db: Reader,
+  hotel: { organizationId: string; id: string },
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: taxes.id })
+    .from(taxes)
+    .where(
+      and(
+        eq(taxes.organizationId, hotel.organizationId),
+        eq(taxes.kind, 'service_charge'),
+        eq(taxes.propertyId, hotel.id),
+      ),
+    )
+    .limit(1)
+  return row !== undefined
+}
+
 const isSetUp = (rows: TaxRow[], hotel: Hotel) =>
   rows.some((tax) => tax.kind === 'service_charge' && tax.propertyId === hotel.id)
 

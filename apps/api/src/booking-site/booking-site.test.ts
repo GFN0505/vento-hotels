@@ -22,6 +22,7 @@ import { and, count, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { members } from '../db/schema/auth.ts'
+import { bookingSites } from '../db/schema/booking-site.ts'
 import { notifications } from '../db/schema/notifications.ts'
 import { ratePlans } from '../db/schema/rates.ts'
 import { reservations, roomTypeInventory } from '../db/schema/reservations.ts'
@@ -189,6 +190,37 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
         roomTypes: [{ roomTypeId: newId(), description: 'Nope' }],
       })
       expect(foreign.status).toBe(404)
+    })
+
+    it("can't be switched on before the hotel's taxes are set up, and gives guests the phone if it already was", async () => {
+      const link = 'kora-ikeja-untaxed'
+      const save = (on: boolean) =>
+        settings(k.owner.cookie, { propertyId: k.ikeja.id, slug: link, on })
+      const refused = await save(true)
+      expect(refused.status).toBe(409)
+      expect(refused.data.data?.code).toBe('TAXES_NOT_SET_UP')
+      const off = await save(false)
+      expect(off.data).toMatchObject({ on: false, taxesSetUp: false })
+
+      // Switched on before this rule: the page opens with the hotel's phone, never a server error.
+      await t.db.update(bookingSites).set({ on: true }).where(eq(bookingSites.slug, link))
+      const page = await get<SiteHotel>(`/api/book/${link}`)
+      expect(page.status).toBe(200)
+      expect(page.body).toMatchObject({ open: false, phone: '+234 803 456 7890' })
+      const stay = `arrival=${day(10)}&departure=${day(11)}&adults=1&children=0`
+      for (const path of ['calendar', `rooms?${stay}`]) {
+        const shut = await get<{ code: string }>(`/api/book/${link}/${path}`)
+        expect([shut.status, shut.body.code]).toEqual([409, 'SITE_NOT_OPEN'])
+      }
+      const booked = await post<{ code: string }>(`/api/book/${link}/confirm`, {})
+      expect([booked.status, booked.body.code]).toEqual([409, 'SITE_NOT_OPEN'])
+      // It can still be edited, and opens by itself once the taxes are in.
+      expect((await save(true)).status).toBe(200)
+      const taxed = await t.rpc(k.finance.cookie, 'taxes/setUp', { propertyId: k.ikeja.id })
+      expect(taxed.status).toBe(200)
+      expect((await get<SiteHotel>(`/api/book/${link}`)).body.open).toBe(true)
+      expect((await get(`/api/book/${link}/calendar`)).status).toBe(200)
+      await save(false)
     })
 
     it('keeps corporate-only plans off the site', async () => {
