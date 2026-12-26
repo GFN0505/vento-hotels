@@ -21,6 +21,7 @@ import { naira, statusLabel, statusTone, stayLine } from '@/components/reservati
 import { RowsSkeleton } from '@/components/settings/load-states'
 import { TD, TH } from '@/components/settings/table-styles'
 import { useOfflineNote } from '@/components/shell/offline-banner'
+import { PageNote } from '@/components/shell/page-link'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
@@ -192,8 +193,12 @@ function LinkedPlans({ agent }: { agent: AgentDetail }) {
       <div className="flex flex-col gap-0.5">
         <h2 className="font-semibold">Linked plans</h2>
         <p className="text-sm text-text-2">
-          Offered first when you book for {agent.name}. Link a plan in Rates & channels › Rate
-          plans, under Who can book it.
+          Offered first when you book for {agent.name}.{' '}
+          <PageNote
+            page="plans"
+            text="Link a plan in Rates & channels › Rate plans, under Who can book it."
+            ask="Ask your GM to link a plan."
+          />
         </p>
       </div>
       {agent.linkedPlans.length === 0 ? (

@@ -4,11 +4,13 @@
 // used), then shows the table map (or, at a room-service outlet, its list of open orders) or, with
 // ?check=, the order screen. The map refreshes every 15
 // seconds online; offline it reads the copy saved on the tablet with its queued commands on top.
+
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useRouteContext, useSearch } from '@tanstack/react-router'
 import { POS_REFRESH_MS, type PosMenu } from '@vento/shared'
 import { AlertTriangle } from 'lucide-react'
-import { useCallback, useEffect, useMemo } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo } from 'react'
+import { PageNote } from '@/components/shell/page-link'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -94,7 +96,16 @@ function HotelPos({ propertyId }: { propertyId: string }) {
       return (
         <Centered
           title="No outlets yet"
-          body="This hotel has no restaurant, bar or room service set up yet. Ask your F&B manager to add one in Restaurant & bar › Outlets and tables."
+          body={
+            <>
+              This hotel has no restaurant, bar or room service set up yet.{' '}
+              <PageNote
+                page="outlets"
+                text="Add one in Restaurant & bar › Outlets and tables."
+                ask="Ask your F&B manager to add one."
+              />
+            </>
+          }
         />
       )
     }
@@ -236,7 +247,7 @@ function PosError({ onRetry }: { onRetry: () => void }) {
   )
 }
 
-function Centered({ title, body }: { title: string; body: string }) {
+function Centered({ title, body }: { title: string; body: ReactNode }) {
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-2 p-6 text-center">
       <h1 className="text-xl font-semibold">{title}</h1>

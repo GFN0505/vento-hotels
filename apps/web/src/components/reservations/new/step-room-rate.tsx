@@ -1,6 +1,7 @@
 // Room & rate (design: NewReservation step 2): one card per room type in sort order with rooms
 // left per night, and the plans that sell it: name, derived tag, meal plan and cancellation, the
 // price per night (excl. or incl. taxes, remembered on the device) and the total incl. taxes.
+
 import type { UseQueryResult } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -12,6 +13,7 @@ import {
 import { AlertTriangle } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { LoadError } from '@/components/settings/load-states'
+import { PageNote } from '@/components/shell/page-link'
 import { Segmented } from '@/components/ui/segmented'
 import { cn } from '@/lib/cn'
 import { errorCode, problemMessage } from '@/lib/errors'
@@ -119,7 +121,17 @@ export function StepRoomRate({ draft, availability, hotelName }: Props) {
     )
   }
   if (data.setup === 'no_rates') {
-    return <StateMessage>No rates set for {hotelName} yet. Ask your GM to set rates.</StateMessage>
+    return (
+      <StateMessage>
+        No rates set for {hotelName} yet.{' '}
+        <PageNote
+          page="plans"
+          text="Set them in Rates & channels › Rate plans."
+          ask="Ask your GM to set rates."
+          newTab
+        />
+      </StateMessage>
+    )
   }
 
   // Booking for a corporate account (brick 12) or a travel agent (Stage 4 brick 10): room types

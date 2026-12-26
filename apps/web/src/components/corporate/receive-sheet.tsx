@@ -3,6 +3,7 @@
 // naira lines it could be, suggested first. The server's preview says what it owes and what it will
 // owe after; the Allocate panel (Stage 5 brick 3) names the invoices the money pays, prefilled oldest
 // first, with any WHT deducted. Receive ₦… with Undo for 8 seconds.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   type AccountDetail,
@@ -13,6 +14,7 @@ import {
 } from '@vento/shared'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { PageNote } from '@/components/shell/page-link'
 import { useProperty } from '@/components/shell/property-context'
 import { Button } from '@/components/ui/button'
 import { Sheet } from '@/components/ui/sheet'
@@ -238,8 +240,13 @@ function LinePicker({
   if (lines.length === 0) {
     return (
       <p role="status" className="rounded-sm bg-surface-2 px-3 py-2.5 text-text-2">
-        No unmatched naira bank lines to receive. Import the latest bank statement in Cash ›
-        Matching first.
+        No unmatched naira bank lines to receive.{' '}
+        <PageNote
+          page="matching"
+          text="Import the latest bank statement in Cash › Matching first."
+          ask="Ask finance to import the latest bank statement first."
+          newTab
+        />
       </p>
     )
   }

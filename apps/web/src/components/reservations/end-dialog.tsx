@@ -3,6 +3,7 @@
 // received with what is due back and what happens to it (bug report P2-12), the reason (cancel),
 // a note, and Waive the penalty. Without penalty.waive the waiver goes to a manager: their PIN here
 // cancels and waives together; "Not nearby?" cancels now and sends the waiver to their inbox.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   type ChangedReservation,
@@ -16,6 +17,7 @@ import {
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ApprovalPrompt } from '@/components/approvals/approval-prompt'
+import { PageNote } from '@/components/shell/page-link'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
@@ -268,7 +270,9 @@ export function EndDialog({ detail, mode, onClose, room }: Props) {
                       {money.unconfirmed}
                     </p>
                   ) : null}
-                  <p className="text-sm text-text-2">{money.next}</p>
+                  <p className="text-sm text-text-2">
+                    <PageNote page="deposits" text={money.next} newTab />
+                  </p>
                 </section>
               ) : null}
               {failure ? (

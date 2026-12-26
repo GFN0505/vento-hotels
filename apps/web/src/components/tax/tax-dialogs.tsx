@@ -3,10 +3,12 @@
 // then the PIN), Unfile (a reason), Record payment (amount, date paid, bank account, receipt number
 // and file, then the PIN), Reverse payment (a reason), the lines behind a figure, and Verify a due
 // day (its source).
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { monthLabel, newId, PIN_LENGTH, type TaxMonthView, type TaxReturnCard } from '@vento/shared'
 import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { PageNote } from '@/components/shell/page-link'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
@@ -465,7 +467,12 @@ function PayDialog({
           ) : null}
           {view.banks.length === 0 ? (
             <p role="alert" className="text-sm text-am">
-              Add a bank account in Settings › Companies first.
+              <PageNote
+                page="payments"
+                text="Add a bank account in Settings › Payments first."
+                ask="Ask finance to add a bank account first."
+                newTab
+              />
             </p>
           ) : null}
           <div className="grid gap-4 sm:grid-cols-2">

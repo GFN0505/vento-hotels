@@ -2,11 +2,13 @@
 // stage-4-travel-agents, "Linking plans"). Shown under Who can book it once the plan is saved as
 // such. Link travel agents opens a checklist of the group's active agencies; saving replaces the
 // plan's set. Corporate accounts are still linked from the account.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MAX_PAGE_SIZE } from '@vento/shared'
 import { Link2 } from 'lucide-react'
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
+import { PageNote } from '@/components/shell/page-link'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog } from '@/components/ui/dialog'
@@ -127,7 +129,13 @@ function LinkDialog(props: {
         </p>
       ) : rows.length === 0 ? (
         <p className="text-text-2">
-          No travel agents yet. Add them in Guests › Travel agents, then link them here.
+          No travel agents yet.{' '}
+          <PageNote
+            page="agents"
+            text="Add them in Guests & sales › Travel agents, then link them here."
+            ask="Ask sales to add them, then link them here."
+            newTab
+          />
         </p>
       ) : (
         <fieldset className="flex flex-col">

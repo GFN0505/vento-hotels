@@ -3,6 +3,7 @@
 // happened. Actions: Modify (M), Cancel, More → Mark no-show (brick 6), Copy confirmation (or Copy
 // cancellation once ended) and Audit trail; Room move (brick 7); Check in, the registration with
 // Reveal and View ID photo, Print registration card and More → Reverse check-in (brick 8).
+
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -41,6 +42,7 @@ import { Message } from '@/components/rooms/message'
 import { RoomMoveDialog } from '@/components/rooms/room-move-dialog'
 import { FormSkeleton } from '@/components/settings/load-states'
 import { TH } from '@/components/settings/table-styles'
+import { PageNote } from '@/components/shell/page-link'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { agentDetailLine } from '@/components/travel-agents/format'
 import { Button } from '@/components/ui/button'
@@ -993,7 +995,9 @@ function DepositCard({
           </Line>
         ) : null}
         {data.saidPaid ? (
-          <Line label="Transfer">{saidPaidLine(data.saidPaid, false, tz)}</Line>
+          <Line label="Transfer">
+            <PageNote page="transfers" text={saidPaidLine(data.saidPaid, false, tz)} />
+          </Line>
         ) : null}
         {dec(received).greaterThan(0) ? (
           <Line label="Received">

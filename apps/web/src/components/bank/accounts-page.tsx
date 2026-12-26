@@ -1,12 +1,14 @@
 // Finance › Bank (spec: stage-5-bank-reconciliation.md): the company bank accounts this person can
 // reconcile (every hotel of the company within their access), each with its last signed month and the
 // statement lines waiting. A hotel picked in the switch shows its company's accounts; All hotels, all.
+
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { monthLabel } from '@vento/shared'
 import { ChevronRight, Landmark } from 'lucide-react'
 import { FinanceTabs } from '@/components/payables/finance-tabs'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { PageLink } from '@/components/shell/page-link'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
@@ -50,8 +52,8 @@ export function BankAccountsPage() {
         </div>
       ) : items.length === 0 ? (
         <EmptyState icon={Landmark} tone="brand">
-          No bank account to reconcile here. Accounts are added on Settings › Payments, and you need
-          access to every hotel of the company that owns them.
+          No bank account to reconcile here. Accounts are added in <PageLink page="payments" />, and
+          you need access to every hotel of the company that owns them.
         </EmptyState>
       ) : (
         <ul className="grid gap-3 md:grid-cols-2" aria-label="Bank accounts">

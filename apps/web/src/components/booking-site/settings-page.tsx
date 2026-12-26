@@ -2,6 +2,7 @@
 // 1): the hotel's own page where guests book direct and pay at the hotel. The switch, the link, the
 // phone numbers and cancellation words, photos and a short text per room type, and which rate plans
 // are on it. Revenue managers, GMs and owners (rates.edit), online only.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
@@ -20,6 +21,7 @@ import { NEEDS_CONNECTION } from '@/components/rates/format'
 import { RatesHotel } from '@/components/rates/rates-hotel'
 import { RatesSkeleton } from '@/components/rates/skeletons'
 import { RatesLoadError } from '@/components/rates/states'
+import { PageNote } from '@/components/shell/page-link'
 import { NoAccess } from '@/components/team/no-access'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -307,7 +309,12 @@ function SiteForm({ settings }: { settings: BookingSiteSettings }) {
           <span className="num">
             Check-in from {settings.checkInTime} · check-out by {settings.checkOutTime}.
           </span>{' '}
-          Change the times in Settings › Hotels.
+          <PageNote
+            page="hotels"
+            text="Change the times in Settings › Hotels."
+            ask="Ask your GM to change the times."
+            newTab
+          />
         </p>
       </Card>
 

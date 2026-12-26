@@ -2,11 +2,13 @@
 // Amount, Received by, Applied to (the stored allocation, with any WHT and what is Unallocated), with
 // Allocate / Change allocation (Stage 5 brick 3) and Reverse receipt. Reversed receipts stay, muted,
 // with who reversed them and why.
+
 import { useQuery } from '@tanstack/react-query'
 import { dec, formatRateDate, type ReceiptRow } from '@vento/shared'
 import { Banknote } from 'lucide-react'
 import { useState } from 'react'
 import { TD, TH } from '@/components/settings/table-styles'
+import { PageLink } from '@/components/shell/page-link'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Pagination } from '@/components/ui/pagination'
@@ -59,8 +61,10 @@ export function ReceiptsTable(props: Props) {
       ) : list.data.items.length === 0 ? (
         <p className="flex items-center gap-3 px-5 py-6 text-text-2">
           <Banknote className="size-5 flex-none text-text-3" aria-hidden="true" />
-          No payments received yet. Receive {shortName(accountName)}'s transfers from Cash ›
-          Matching.
+          <span>
+            No payments received yet. Receive {shortName(accountName)}'s transfers from{' '}
+            <PageLink page="matching" />.
+          </span>
         </p>
       ) : (
         <>

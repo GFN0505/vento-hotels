@@ -2,11 +2,13 @@
 // shows: with "All hotels", the list; with one hotel, that hotel's settings. Someone who sees one
 // hotel always gets its settings. "Add a hotel" heads the list, and sits beside "All hotels" above a
 // hotel's settings, where Save is the page's main action.
+
 import { useQuery } from '@tanstack/react-query'
 import type { Property } from '@vento/shared'
 import { Building2, Plus } from 'lucide-react'
 import { FormSkeleton } from '@/components/settings/load-states'
 import { useSettingsOffline } from '@/components/settings/offline-note'
+import { NoHotelNote } from '@/components/shell/page-link'
 import { useProperty } from '@/components/shell/property-context'
 import { NoAccess } from '@/components/team/no-access'
 import { Button } from '@/components/ui/button'
@@ -70,7 +72,7 @@ export function HotelsPage({ search, onSearch }: Props) {
         <FormSkeleton />
       ) : (
         <EmptyState icon={Building2} tone="brand">
-          You're not on a hotel yet. An owner can give you access from Settings.
+          <NoHotelNote />
         </EmptyState>
       )}
       {search.sheet === 'add' && canManage ? (

@@ -103,6 +103,12 @@ function LockPage() {
           title="This device isn't registered"
           body="This device isn't set up for staff PINs yet. A manager can register it in Settings › Devices."
         >
+          <Link
+            to="/settings/devices"
+            className="inline-flex min-h-12 items-center font-medium text-pri-ink hover:underline"
+          >
+            Open Settings › Devices
+          </Link>
           <EmailLink />
         </Message>
       ) : lock.data.status === 'kitchen_display' ? (

@@ -1,12 +1,14 @@
 // Settings › Data import (design #23, spec: docs/specs/stage-1-data-import.md): bring rooms,
 // guests, companies, future reservations and opening balances from the old system or spreadsheets
 // at the selected hotel. All hotels asks for a hotel first (hotel switch rule).
+
 import { useQueryClient } from '@tanstack/react-query'
 import { DATA_IMPORT_KIND_INFO, DATA_IMPORT_KINDS, type DataImportJob } from '@vento/shared'
 import { Building2 } from 'lucide-react'
 import { useState } from 'react'
 import { RowsSkeleton } from '@/components/settings/load-states'
 import { useSettingsOffline } from '@/components/settings/offline-note'
+import { NoHotelNote } from '@/components/shell/page-link'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -57,7 +59,7 @@ export function DataImportPage() {
       <div className="flex flex-col gap-6">
         <PageHeader title="Data import" />
         <EmptyState icon={Building2} tone="brand">
-          You're not on a hotel yet. An owner can give you access from Settings.
+          <NoHotelNote />
         </EmptyState>
       </div>
     )

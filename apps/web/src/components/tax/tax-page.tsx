@@ -9,6 +9,7 @@ import { lazy, Suspense, useState } from 'react'
 import { FinanceTabs } from '@/components/payables/finance-tabs'
 import { LoadError, RowsSkeleton, SETTINGS_KEPT } from '@/components/settings/load-states'
 import { useOfflineNote } from '@/components/shell/offline-banner'
+import { PageLink } from '@/components/shell/page-link'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
 import { NoAccess } from '@/components/team/no-access'
@@ -109,8 +110,8 @@ export function TaxPage({ company, month, onSearch }: Props) {
           ) : null}
           {data.returns.length === 0 ? (
             <EmptyState icon={Receipt} tone="brand">
-              No tax to return for {data.company.name}. Set up taxes in Settings › Taxes and map
-              them in Accounting › Account mapping.
+              No tax to return for {data.company.name}. Set up taxes in <PageLink page="taxes" />{' '}
+              and map them in <PageLink page="mapping" />.
             </EmptyState>
           ) : (
             <ul className="grid gap-4 xl:grid-cols-2" aria-label="Returns">
