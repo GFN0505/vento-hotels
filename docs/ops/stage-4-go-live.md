@@ -31,7 +31,7 @@ Stage 4 lets a hotel sell beyond its front desk: on its own booking site, on OTA
 
 ### 3. Channel manager (bricks 4–5)
 - **GM, once:** **Rates & channels › Channels**: connect Channex (property id and API key), then map each room type and rate plan to each OTA (Booking.com, Expedia, Airbnb…).
-- **Out:** every change to availability, prices, Closed, Closed to arrival or Minimum stay goes to the OTAs within seconds. The Rate calendar shows "Channels up to date" or the failure, with a sync log and **Full resync**.
+- **Out:** every change to availability, prices, Closed, Closed to arrival or Minimum stay goes to the OTAs: rooms within seconds, prices and restrictions about a minute after the last edit. The Rate calendar shows "Channels up to date" or the failure, with a sync log and **Full resync**.
 - **In:** OTA bookings, changes and cancellations arrive as ordinary reservations (source OTA, the channel and its reference, "Paid by OTA" or "Pay at hotel"). A replayed booking never creates a duplicate.
 - **Overbooking:** if an OTA sells a room the hotel no longer has, the booking is still recorded as **overbooked** and shown under **Needs you now** with who to call, and the OTAs get 0 for those nights. The GM relocates the guest or walks them.
 - Not included: OTA virtual cards, commission tracking, the parity view.
@@ -80,7 +80,7 @@ Stage 4 lets a hotel sell beyond its front desk: on its own booking site, on OTA
 
 ### Accounts and approvals (start early, they take weeks)
 1. **Meta:** one Vento Meta app (WhatsApp Cloud API plus Instagram messaging), with business verification and **app review** for WhatsApp and Instagram messaging. Instagram's 7-day staff reply also needs Meta's Human Agent permission. Subscribe the webhooks to `{PUBLIC_BASE_URL}/webhooks/messages/whatsapp` and `/webhooks/messages/instagram`. Fallback if verification is slow: a hosted WhatsApp provider (decision 0039).
-2. **Channex:** a production partner account (Channex certification with Vento's integration, and Vento's commercial terms with Channex). Switch `CHANNEX_BASE_URL` from staging to production.
+2. **Channex:** a production partner account (Channex certification with Vento's integration, and Vento's commercial terms with Channex). The steps and what to do for each test are in `docs/ops/channex-certification.md`. Switch `CHANNEX_BASE_URL` from staging to production.
 3. **Resend:** a sending domain with SPF and DKIM verified, plus the webhook secret.
 4. **Termii:** an account, the default sender ID "Vento", and registration of each hotel's own sender ID on request (it takes days).
 5. **Anthropic:** an API key with billing and usage limits, and a budget per hotel (the daily limit caps the volume).

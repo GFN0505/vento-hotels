@@ -1,0 +1,1 @@
+ALTER TABLE "channel_pushes" ADD COLUMN "provider_task_ids" jsonb DEFAULT '[]'::jsonb NOT NULL;

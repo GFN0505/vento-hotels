@@ -260,7 +260,7 @@ apps/
                              changing transaction, only for a connected hotel, with a NOTIFY on commit
                              (changes.ts); what a push sends, read after commit from the inventory rows
                              and the booking site's pricing (ari.ts); the push: claim, coalesce, send,
-                             retry schedule, covered, alert (push.ts); connect, mapping, resync,
+                             retry schedule, rates grouped and availability never held, covered, alert (push.ts); connect, mapping, resync,
                              disconnect with the sealed key (settings.ts); status line and sync log
                              (log.ts); permissions and the provider pick (context.ts); the job and its follow-ups (job.ts);
                              full resyncs after a tax change (resync.ts). OTA bookings in (brick 5,

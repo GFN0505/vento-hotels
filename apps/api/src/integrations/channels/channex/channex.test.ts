@@ -146,6 +146,8 @@ describe('Channex adapter', () => {
       ],
     })
     expect(result.values).toBe(5)
+    // One task id per call, for the sync log and Channex's support.
+    expect(result.taskIds).toHaveLength(2)
   })
 
   it('treats a 200 with warnings as refused, in words for the sync log', async () => {
@@ -163,6 +165,40 @@ describe('Channex adapter', () => {
         rates: [rate('2026-12-14')],
       }),
     ).rejects.toThrow('Channex refused a value for 2026-12-14: rate: must be greater than 0')
+  })
+
+  it('still sends the prices when Channex refuses an availability call, then says why', async () => {
+    const { provider, calls } = channex([{ status: 422, body: fixture('validation-error') }])
+    await expect(
+      provider.pushAri(credentials, {
+        today: '2026-12-08',
+        availability: [{ providerRoomTypeId: ROOM, date: '2026-12-08', availability: 1 }],
+        rates: [rate('2026-12-08')],
+      }),
+    ).rejects.toThrow("Validation Error: date_from can't be in the past")
+    expect(calls.map((c) => c.url.split('/').at(-1))).toEqual(['availability', 'restrictions'])
+  })
+
+  it('sends a full resync of 20 room types as 2 calls', async () => {
+    const { provider, calls } = channex([])
+    const nights = Array.from({ length: 500 }, (_, i) =>
+      new Date(Date.UTC(2026, 11, 8) + i * 86_400_000).toISOString().slice(0, 10),
+    )
+    // No two nights in a row alike: the most values a hotel of 20 types can have.
+    const types = Array.from({ length: 20 }, (_, i) => `type-${i}`)
+    await provider.pushAri(credentials, {
+      today: '2026-12-08',
+      availability: types.flatMap((type) =>
+        nights.map((date, i) => ({ providerRoomTypeId: type, date, availability: i % 2 })),
+      ),
+      rates: types.flatMap((type) =>
+        nights.map((date, i) => ({
+          ...rate(date, { rate: i % 2 ? '100000.00' : '120000.00' }),
+          providerRatePlanId: type,
+        })),
+      ),
+    })
+    expect(calls).toHaveLength(2)
   })
 
   it('maps 401, 429 (with Retry-After), 422 and 5xx', async () => {
@@ -195,7 +231,7 @@ describe('Channex adapter', () => {
   it('keeps to 10 ARI calls a minute per property and endpoint, in batches', async () => {
     const { provider, calls, sleeps } = channex([])
     const days = ARI_CALLS_PER_MINUTE * BATCH_SIZE + 1
-    // Alternating values so no two nights merge: 10,001 items, 11 calls.
+    // Alternating values so no two nights merge: 100,001 items, 11 calls.
     const availability = Array.from({ length: days }, (_, i) => ({
       providerRoomTypeId: ROOM,
       date: new Date(Date.UTC(2026, 11, 8) + i * 86_400_000).toISOString().slice(0, 10),

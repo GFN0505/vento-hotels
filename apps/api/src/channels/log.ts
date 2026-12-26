@@ -160,6 +160,7 @@ function rowOf(
     message: row.message,
     nextAttemptAt: row.nextAttemptAt?.toISOString() ?? null,
     values: row.status === 'sent' ? row.valuesSent : null,
+    providerTaskIds: row.providerTaskIds,
     requestedByName: row.requestedByName,
   }
 }

@@ -6,6 +6,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CHANNEL_PROVIDER_LABELS,
+  CHANNEL_WINDOW_DAYS,
   type ChannelSettings,
   DEMO_BOOKING_KINDS,
   DEMO_BOOKING_LABELS,
@@ -298,7 +299,10 @@ function SetupBody({
           onConfirm={() => resync.mutate({ propertyId: settings.propertyId })}
           onClose={() => setConfirmResync(false)}
         >
-          <p>Send 365 days of availability, rates and restrictions to every mapped channel?</p>
+          <p>
+            Send {CHANNEL_WINDOW_DAYS} days of availability, rates and restrictions to every mapped
+            channel?
+          </p>
         </ConfirmDialog>
       ) : null}
       <ReasonDialog

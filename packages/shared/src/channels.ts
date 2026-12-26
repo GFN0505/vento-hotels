@@ -59,11 +59,16 @@ export function channelPushTone(
   return 'slate'
 }
 
-// Configuration (spec: "Full resync sends 365 days"): the window every push covers, from the
-// hotel's business date.
-export const CHANNEL_WINDOW_DAYS = 365
+// Configuration (spec: "Full resync sends 500 days", as Channex's certification asks): the window
+// every push covers, from the hotel's business date.
+export const CHANNEL_WINDOW_DAYS = 500
 // A changed hotel is pushed at most once per this many seconds (the job's debounce).
 export const CHANNEL_DEBOUNCE_SECONDS = 5
+// Rates and restrictions are grouped: they go once nobody has changed one for this many seconds, or
+// this long after the first one waiting, so edits to several plans are one call (Channex asks for
+// it). Availability never waits for them.
+export const CHANNEL_RATES_QUIET_SECONDS = 45
+export const CHANNEL_RATES_MAX_WAIT_SECONDS = 180
 // After a failed push: retry at 1, 5, 15 and 60 minutes, then hourly, for 24 hours from the first
 // failure. Each retry reads the values again.
 export const CHANNEL_RETRY_MINUTES = [1, 5, 15, 60] as const
@@ -79,6 +84,16 @@ export function nextRetryAt(attempts: number, firstFailedAt: Date, now: Date): D
   const next = new Date(now.getTime() + minutes * 60_000)
   const end = firstFailedAt.getTime() + CHANNEL_RETRY_FOR_HOURS * 3_600_000
   return next.getTime() > end ? null : next
+}
+
+// Seconds until the waiting rate and restriction changes go (0: now), from when the first and the
+// last of them were made.
+export function ratesWaitSeconds(first: Date, last: Date, now: Date): number {
+  const due = Math.min(
+    last.getTime() + CHANNEL_RATES_QUIET_SECONDS * 1000,
+    first.getTime() + CHANNEL_RATES_MAX_WAIT_SECONDS * 1000,
+  )
+  return Math.max(0, Math.ceil((due - now.getTime()) / 1000))
 }
 
 export const channelsHotelSchema = z.object({ propertyId: idSchema })
@@ -230,6 +245,8 @@ export const channelPushRowSchema = z.object({
   nextAttemptAt: z.string().nullable(),
   // Values sent on the last successful attempt.
   values: z.number().int().nullable(),
+  // The provider's own reference for each call it accepted (Channex's task ids), for its support.
+  providerTaskIds: z.array(z.string()),
   requestedByName: z.string().nullable(),
 })
 export type ChannelPushRow = z.infer<typeof channelPushRowSchema>
