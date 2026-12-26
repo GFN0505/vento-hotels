@@ -22,7 +22,7 @@ Hotels sell most rooms through Booking.com, Expedia and Airbnb, and today someon
 
 ## User flow
 1. Tunde opens **Rates & channels › Channels** at Kora Victoria Island. Not connected: "Connect a channel manager" with provider (**Channex**; **Demo channels** only on local and test servers), the Channex property id and API key (sealed, never shown again). **Connect** checks the credentials with the provider, then shows the channels the provider reports (Booking.com, Expedia, Airbnb). 2 clicks + typing.
-2. **Mapping:** a table per channel: each room type × each active rate plan (not corporate-only) with a switch and, for Channex, the provider room type and rate plan picked from the lists the provider returns (the mock fills them in). **Save mapping** queues a full resync of the hotel. 1 click per row + Save.
+2. **Mapping:** a table per channel: each room type × each active rate plan (not corporate-only) with a switch and, for Channex, the provider room type and rate plan picked from the lists the provider returns (the mock fills them in). **Save mapping** queues a full resync of the hotel. 1 click per row + Save. **Refresh from Channex** picks up a channel, room type or rate plan added in Channex later, without disconnecting; the mapping stays and nothing is sent until Save mapping.
 3. From then on every change is pushed: the Rate calendar shows "Channels up to date · 2 min ago" or, in red, "Channels: last push failed 14:32 · retrying at 14:37" with **Open sync log**.
 4. **Sync log** (same page, a tab): each push with when, kind (Change / Full resync), what (room types, dates, availability · rates · restrictions), result (Sent, Failed with the provider's message, Retrying) and attempts. Filters: result, date.
 5. **Full resync** (button on the page, confirm "Send 500 days of availability, rates and restrictions to every mapped channel?") queues one.
@@ -47,10 +47,10 @@ Hotels sell most rooms through Booking.com, Expedia and Airbnb, and today someon
 - Everything is per hotel. Channels needs `rates.edit` at that hotel; reading the status line and the log needs rate calendar read access there (tested with a member limited to Ikeja).
 
 ### Permissions, limits and approvals
-- Connect, mapping, full resync and disconnect: `rates.edit`. Disconnect needs a reason. No approvals.
+- Connect, refresh, mapping, full resync and disconnect: `rates.edit`. Disconnect needs a reason. No approvals.
 
 ### Audit events
-- `channel_connection.connected`, `channel_connection.disconnected` (reason), `channel_mapping.changed` (before/after rows), `channel_sync.resync_requested`. Individual pushes are in the sync log, not audit events.
+- `channel_connection.connected`, `channel_connection.refreshed` (names before/after, only when something changed), `channel_connection.disconnected` (reason), `channel_mapping.changed` (before/after rows), `channel_sync.resync_requested`. Individual pushes are in the sync log, not audit events.
 
 ### Leakage exceptions
 - Not relevant.

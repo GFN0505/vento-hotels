@@ -3,6 +3,7 @@
 // ask for a full resync, disconnect with a reason. rates.edit at the hotel, behind booking_engine.
 // The provider is asked outside any transaction; the key is sealed and never returned, logged or
 // audited ("••••4f2a" only). Every change is audited; another group's or hotel's ids are not found.
+import { isDeepStrictEqual } from 'node:util'
 import { ORPCError } from '@orpc/server'
 import {
   type ChannelSettings as ChannelSettingsView,
@@ -378,6 +379,67 @@ export async function connectChannels(
   return readSettings(deps, deps.db, access, hotel)
 }
 
+// --- Refresh --------------------------------------------------------------------------------------
+
+const namesOf = (row: Pick<ConnectionRow, 'channels' | 'providerRooms'>) => ({
+  channels: row.channels.map((channel) => channel.name),
+  roomTypes: row.providerRooms.roomTypes.map((type) => type.title),
+  ratePlans: row.providerRooms.ratePlans.map((plan) => plan.title),
+})
+
+// What the provider has now (a channel, room type or rate plan added since Connect), on the saved
+// key. The mapping stays as it is, so nothing is sent: Save mapping does that.
+export async function refreshChannels(
+  deps: ChannelDeps,
+  access: Access,
+  input: { propertyId: string },
+): Promise<ChannelSettingsView> {
+  requireChannelsEdit(access)
+  const found = await loadRatesProperty(deps.db, access, input.propertyId)
+  const asked = await connectionOf(deps.db, access, found.id)
+  if (!asked?.connected) throw notConnected()
+  const reported = await askProvider(deps, asked.provider, {
+    providerPropertyId: asked.providerPropertyId,
+    apiKey: asked.apiKeySealed ? openSecret(asked.apiKeySealed) : '',
+  })
+  await deps.db.transaction(async (tx) => {
+    const hotel = await holdRatesProperty(tx, access, found.id)
+    const before = await lockConnection(tx, access, hotel.id)
+    if (!before?.connected) throw notConnected()
+    // Connected to something else while the provider was answering: these lists aren't its own.
+    if (
+      before.provider !== asked.provider ||
+      before.providerPropertyId !== asked.providerPropertyId ||
+      before.apiKeySealed !== asked.apiKeySealed
+    ) {
+      throw new ORPCError('CONFLICT', {
+        message: 'The connection changed while refreshing. Refresh again.',
+      })
+    }
+    const after = { channels: reported.channels, providerRooms: reported.rooms }
+    if (
+      isDeepStrictEqual(before.channels, after.channels) &&
+      isDeepStrictEqual(before.providerRooms, after.providerRooms)
+    ) {
+      return
+    }
+    await tx
+      .update(channelConnections)
+      .set({ ...after, updatedAt: new Date() })
+      .where(eq(channelConnections.id, before.id))
+    await recordAudit(tx, access, {
+      action: 'channel_connection.refreshed',
+      entityType: 'channel_connection',
+      entityId: before.id,
+      propertyId: hotel.id,
+      businessDate: hotel.businessDate,
+      before: namesOf(before),
+      after: namesOf(after),
+    })
+  })
+  return readSettings(deps, deps.db, access, found)
+}
+
 // --- Mapping --------------------------------------------------------------------------------------
 
 const mappingProblem = (message: string) =>
@@ -432,7 +494,8 @@ export async function saveChannelMapping(
         })
       }
       const channel = channels.get(row.channelId)
-      if (!channel) throw mappingProblem('That channel isn’t on this connection. Connect again.')
+      if (!channel)
+        throw mappingProblem('That channel isn’t on this connection. Refresh from Channex.')
       if (plan.bookableBy !== 'anyone' && row.on) {
         throw mappingProblem(
           `${plan.name} is for linked accounts and agents only: it isn't sent to channels.`,
@@ -451,7 +514,7 @@ export async function saveChannelMapping(
         const providerPlan = providerPlans.get(providerRatePlanId)
         if (!providerTypes.has(providerRoomTypeId) || !providerPlan) {
           throw mappingProblem(
-            `Channex no longer has the room type or rate plan picked for ${where}. Connect again to refresh.`,
+            `Channex no longer has the room type or rate plan picked for ${where}. Refresh from Channex, then pick another.`,
           )
         }
         if (providerPlan.roomTypeId !== providerRoomTypeId) {

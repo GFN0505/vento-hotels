@@ -520,6 +520,91 @@ describe.skipIf(!url)('channels', { timeout: 120_000 }, () => {
     }
   })
 
+  it('refreshes what Channex has on the saved key, keeping the mapping', async () => {
+    const original = t.channels.channex
+    const providerPropertyId = 'b7e2c1a4-5a5f-4b6f-9a53-2f1d8c0e7a11'
+    const key = 'refresh-key-for-tests-wxyz'
+    const refresh = (cookie: string, propertyId = k.ikeja.id) =>
+      t.rpc<ChannelSettings & { message?: string }>(cookie, 'channels/refresh', { propertyId })
+    const refreshed = () => auditFor(t, k.orgId, 'channel_connection.refreshed')
+    const resyncs = () =>
+      t.db.select().from(channelPushes).where(eq(channelPushes.propertyId, k.ikeja.id))
+    let channels: { id: string; attributes: Record<string, unknown> }[] = []
+    let mode: 'up' | 'down' | 'reconnected' = 'up'
+    const keys = new Set<string | null>()
+    t.channels.channex = new ChannexProvider({
+      baseUrl: 'https://channex.invalid/api/v1',
+      fetch: async (input, init) => {
+        const path = String(input)
+        keys.add(new Headers(init?.headers).get('user-api-key'))
+        if (mode === 'down') throw new Error('no network')
+        if (mode === 'reconnected') {
+          await t.db
+            .update(channelConnections)
+            .set({ apiKeySealed: 'another key' })
+            .where(eq(channelConnections.propertyId, k.ikeja.id))
+        }
+        const body = path.includes('/properties/')
+          ? { data: { id: providerPropertyId, attributes: { title: 'Kora Ikeja' } } }
+          : path.includes('/channels')
+            ? { data: channels, meta: { page: 1, limit: 100, total: channels.length } }
+            : { data: [] }
+        return new Response(JSON.stringify(body), { status: 200 })
+      },
+    })
+    try {
+      expect((await refresh(k.sade.cookie)).data.message).toBe('Connect a channel manager first.')
+      const connected = await t.rpc<ChannelSettings>(k.sade.cookie, 'channels/connect', {
+        propertyId: k.ikeja.id,
+        provider: 'channex',
+        providerPropertyId,
+        apiKey: key,
+      })
+      expect(connected.data.connection?.channels).toEqual([])
+      const pushes = (await resyncs()).length
+
+      // Nothing new: nothing recorded.
+      expect((await refresh(k.sade.cookie)).status).toBe(200)
+      expect(await refreshed()).toEqual([])
+
+      channels = [
+        {
+          id: 'chan-1',
+          attributes: { title: 'Vento', channel: 'BookingCom', is_active: true },
+        },
+      ]
+      const found = await refresh(k.sade.cookie)
+      expect(found.status).toBe(200)
+      expect(found.data.connection?.channels).toHaveLength(1)
+      expect(found.data.mapping).toEqual(connected.data.mapping)
+      expect(keys).toEqual(new Set([key]))
+      expect(await resyncs()).toHaveLength(pushes)
+      const audits = await refreshed()
+      expect(audits).toHaveLength(1)
+      expect(JSON.stringify([audits, found.data])).not.toContain(key)
+
+      // Not answering: the lists stay as they were.
+      mode = 'down'
+      expect((await refresh(k.sade.cookie)).status).toBe(503)
+      expect((await settings(k.sade.cookie, k.ikeja.id)).data.connection?.channels).toHaveLength(1)
+
+      // A GM of another hotel (another group: with the other calls, below).
+      expect([403, 404]).toContain((await refresh(ikejaGm.cookie, k.vi.id)).status)
+
+      // Reconnected on another key meanwhile: the old key's answer isn't saved.
+      mode = 'reconnected'
+      channels = []
+      expect((await refresh(k.sade.cookie)).status).toBe(409)
+      expect((await settings(k.sade.cookie, k.ikeja.id)).data.connection?.channels).toHaveLength(1)
+    } finally {
+      t.channels.channex = original
+      await t.rpc(k.sade.cookie, 'channels/disconnect', {
+        propertyId: k.ikeja.id,
+        reason: 'Test connection only',
+      })
+    }
+  })
+
   it('keeps another group out and an Ikeja-only GM to Ikeja', async () => {
     // The other group has the module too: it is the hotel id that keeps it out.
     const [theirs] = await t.db
@@ -536,6 +621,8 @@ describe.skipIf(!url)('channels', { timeout: 120_000 }, () => {
     expect((await status(k.other.cookie)).status).toBe(404)
     expect((await log(k.other.cookie)).status).toBe(404)
     expect((await connectDemo(k.other.cookie)).status).toBe(404)
+    const refresh = await t.rpc(k.other.cookie, 'channels/refresh', { propertyId: k.vi.id })
+    expect(refresh.status).toBe(404)
     const ikeja = await settings(ikejaGm.cookie)
     expect([403, 404]).toContain(ikeja.status)
     expect([403, 404]).toContain((await log(ikejaGm.cookie)).status)
