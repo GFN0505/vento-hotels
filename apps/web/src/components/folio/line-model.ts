@@ -202,6 +202,13 @@ export function firstProblem(problems: Record<string, LineProblems>): string | u
   return undefined
 }
 
+// The first line's amount: what is suggested when above ₦0, else empty. Take deposit with no
+// deposit due suggests '' (owner, 26 Dec 2026: it crashed the page on dec('')).
+export function firstAmount(suggested: string): string {
+  const amount = suggested.trim()
+  return amount && dec(amount).greaterThan(0) ? toAmount(amount) : ''
+}
+
 // Steps-to-cut 4: a second method starts with what the first leaves owed, in its own currency.
 // What the lines add up to as they're filled in: the deposit still due while there is one (retest
 // R-2), else the target (the stay left for a deposit, the balance or what's due at check-out).

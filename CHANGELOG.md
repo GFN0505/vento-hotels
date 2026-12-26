@@ -3,6 +3,9 @@
 User-visible changes, newest first, written for customers. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/) once the first release ships.
 
 ## [Unreleased]
+### Fixed
+- **Take deposit opens on a booking with no deposit due.** It crashed to "Something went wrong"; now it opens with the amount empty.
+
 ### Added
 - **Guests choose how to book on your site: reserve free or guarantee the room.** Reserve free asks for nothing and holds the room until 18:00 on the arrival day. Guarantee takes the first night now, holds the room all night and refunds it in full until 48 hours before check-in. You can change both times, turn Reserve free off, and list busy dates such as Christmas when every guest must guarantee. The cancellation charge always matches the deposit.
 - **Late guests can say they're still coming.** On the arrival day, guests who reserved free get a message to say when they'll arrive, and Vento holds the room for them. If they don't answer, the room goes back on sale and they aren't charged.

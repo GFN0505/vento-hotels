@@ -38,7 +38,7 @@ import {
   naira,
   takeLabel,
 } from './format'
-import { addsUpTo } from './line-model'
+import { addsUpTo, firstAmount } from './line-model'
 import { depositTakenWords, takenWords } from './methods'
 import {
   excessUndecided,
@@ -90,13 +90,7 @@ export function TakePaymentDialog(props: Props) {
   const key = useRef(newId())
   useEffect(() => {
     if (options.data && lines.length === 0) {
-      setLines([
-        newLine(
-          options.data,
-          dec(props.suggested).greaterThan(0) ? toAmount(props.suggested) : '',
-          online,
-        ),
-      ])
+      setLines([newLine(options.data, firstAmount(props.suggested), online)])
     }
   }, [options.data, lines.length, props.suggested, online])
   const take = useMutation(orpc.payments.take.mutationOptions())

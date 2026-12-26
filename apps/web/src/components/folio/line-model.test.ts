@@ -16,6 +16,7 @@ import {
 import {
   addsUpTo,
   excessUndecided,
+  firstAmount,
   firstProblem,
   lineProblems,
   linesProblems,
@@ -275,5 +276,14 @@ describe('Post charge price (D23)', () => {
     expect(priceProblem('0')).toBe('Enter a price above ₦0.00.')
     expect(priceProblem('15000.505')).toBe('Enter the price with up to 2 decimal places.')
     expect(priceProblem('15,000')).toBeUndefined()
+  })
+})
+
+// Owner, 26 Dec 2026: Take deposit on a booking with no deposit due crashed the page.
+describe('the first line’s amount', () => {
+  it('is empty when nothing is suggested, never an error', () => {
+    expect(firstAmount('')).toBe('')
+    expect(firstAmount('0.00')).toBe('')
+    expect(firstAmount('140000')).toBe('140000.00')
   })
 })
