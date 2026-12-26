@@ -8,6 +8,7 @@ import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type { Database } from '../db/client.ts'
 import { bookingSitePhotos } from '../db/schema/booking-site.ts'
+import { taxesSetUp } from '../finance/taxes.ts'
 import { nudgeSender } from '../guest-messages/context.ts'
 import { reportError } from '../observability/errors.ts'
 import type { PaymentSettings } from '../paystack/context.ts'
@@ -17,7 +18,7 @@ import { clientAddress, type RateLimiter } from '../rate-limit.ts'
 import { loadSite, siteHotelView } from './access.ts'
 import { siteCalendar } from './calendar.ts'
 import { confirmSiteBooking, type SiteDeps } from './confirm.ts'
-import { SiteProblem, siteOff } from './errors.ts'
+import { SiteProblem, siteNotOpen, siteOff } from './errors.ts'
 import {
   cancelSiteBooking,
   checkSiteBooking,
@@ -111,6 +112,12 @@ export function bookingSiteRoutes(deps: Deps) {
     if (!loaded) throw siteOff()
     return loaded
   }
+  // What prices a stay: refused in plain words while the hotel's taxes aren't set up.
+  const openSite = async (slug: string) => {
+    const loaded = await site(slug)
+    if (!(await taxesSetUp(deps.db, loaded.hotel))) throw siteNotOpen()
+    return loaded
+  }
   app.use(
     '*',
     bodyLimit({ maxSize: 16 * 1024, onError: (c) => c.json({ message: 'Too large' }, 413) }),
@@ -192,20 +199,26 @@ export function bookingSiteRoutes(deps: Deps) {
       answer(async () => {
         const loaded = await site(c.req.param('slug'))
         const words = await cancelRulesFor(deps.db, loaded, Boolean(siteDeps.paystack))
-        return { ...siteHotelView(loaded), cancellationText: words }
+        return {
+          ...siteHotelView(loaded),
+          cancellationText: words,
+          open: await taxesSetUp(deps.db, loaded.hotel),
+        }
       }),
   )
   app.get(
     '/:slug/calendar',
     (c) =>
       limited(deps, c, 'read') ??
-      answer(async () => siteCalendar(siteDeps, await site(c.req.param('slug')), c.req.query())),
+      answer(async () =>
+        siteCalendar(siteDeps, await openSite(c.req.param('slug')), c.req.query()),
+      ),
   )
   app.get(
     '/:slug/rooms',
     (c) =>
       limited(deps, c, 'read') ??
-      answer(async () => siteRooms(siteDeps, await site(c.req.param('slug')), c.req.query())),
+      answer(async () => siteRooms(siteDeps, await openSite(c.req.param('slug')), c.req.query())),
   )
   app.post('/:slug/confirm', async (c) => {
     const refused = limited(deps, c, 'write')
@@ -214,7 +227,7 @@ export function bookingSiteRoutes(deps: Deps) {
     return answer(async () => {
       const confirmed = await confirmSiteBooking(
         siteDeps,
-        await site(c.req.param('slug')),
+        await openSite(c.req.param('slug')),
         body,
         clientAddress(c.req.raw.headers),
       )

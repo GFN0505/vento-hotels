@@ -1,7 +1,7 @@
 // What every page of the booking site is made from. Plain strings rather than React, like the menu
 // on guests' phones: a guest on a weak 3G phone downloads a few KB instead of the app's framework.
 // Every value from the server is escaped.
-import type { SiteBooking } from '@vento/shared'
+import type { SiteBooking, SiteHotel } from '@vento/shared'
 
 export const esc = (value: string) =>
   value.replace(
@@ -87,7 +87,7 @@ export const cover = (photo: string | null) =>
     : '<div class="nophoto"></div>'
 
 // "Message the hotel" on WhatsApp, or its phone.
-export function contactButton(hotel: SiteBooking['hotel']): string {
+export function contactButton(hotel: Pick<SiteBooking['hotel'], 'phone' | 'whatsapp'>): string {
   if (hotel.whatsapp) {
     return `<a class="quiet" href="${whatsapp(hotel.whatsapp)}" target="_blank" rel="noopener">Message the hotel</a>`
   }
@@ -98,6 +98,18 @@ const lone = (inner: string) => `<section class="lone">${inner}</section>`
 
 export const renderOff = (message: string) =>
   lone(`<h1>${esc(message)}</h1><p>The link may be old. Contact the hotel to book.</p>`)
+
+// The site is on, but the hotel can't price a night yet: how to book with it instead.
+export function renderNotOpen(hotel: SiteHotel): string {
+  const call = hotel.phone
+    ? `<p><a href="${tel(hotel.phone)}">Call ${esc(hotel.phone)}</a></p>`
+    : ''
+  const message = hotel.whatsapp ? contactButton(hotel) : ''
+  const how = call || message ? 'Contact the hotel to book.' : 'Check back soon.'
+  return lone(
+    `<p>${esc(hotel.name)}</p><h1>Online booking isn't open yet</h1><p>${how}</p>${call}${message}`,
+  )
+}
 
 export const renderFailed = () =>
   lone(

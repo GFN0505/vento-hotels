@@ -34,6 +34,7 @@ A Nigerian guest who finds Kora on Instagram or Google today has to call or What
 
 ### Main path
 - Given the switch is off or the `booking_engine` feature is off for the group, then `/book/<slug>` says "This hotel isn't taking online bookings right now." with nothing else about the hotel.
+- Given the hotel's taxes aren't set up, then the site can't be switched on (**Set up taxes first**, with a link to Settings › Taxes). If it's already on, `/book/<slug>` says "Online booking isn't open yet" with the hotel's phone and WhatsApp, and calendar, rooms and confirm answer 409 `SITE_NOT_OPEN`.
 - Given dates, then arrival is on or after the hotel's business date and on or after today in the hotel's time zone, stay length 1–30 nights, arrival at most 365 days ahead; otherwise the form explains which.
 - Given a room type, then the site offers it only when every night has rooms left ≥ the rooms asked for (rooms left, never bookable with the overbooking limit), and only plans that are active, on the booking site, not corporate-only, open on those dates, allow arrival that day, and meet min stay (plan floor and arrival-date row). Occupancy limits of the room type apply.
 - Given prices, then totals come from the same quote service as New reservation (all-in, tax lines in force each night), formatted ₦ with no kobo when whole; the guest never sends a price, the server re-quotes at Confirm.

@@ -38,7 +38,17 @@ import {
   splitName,
   submitLabel,
 } from './details'
-import { addDays, addMonths, cover, esc, monthWords, renderOff, tel, whatsapp } from './html'
+import {
+  addDays,
+  addMonths,
+  cover,
+  esc,
+  monthWords,
+  renderNotOpen,
+  renderOff,
+  tel,
+  whatsapp,
+} from './html'
 import { cheapestText, mealsIn, planOf, priceFor, type RoomsView, renderRooms } from './rooms'
 
 let slug = ''
@@ -588,9 +598,13 @@ export async function openHome(name: string): Promise<void> {
   try {
     const [loaded, calendar] = await Promise.all([
       early<SiteHotel>(0, site()),
-      early<SiteCalendar>(1, site('/calendar')),
+      early<SiteCalendar>(1, site('/calendar')).catch((problem) => {
+        if ((problem as Problem).code === 'SITE_NOT_OPEN') return null
+        throw problem
+      }),
     ])
     hotel = loaded
+    if (!calendar) return show(renderNotOpen(hotel), hotel.name)
     readAddress()
     // Asked for two adults, the page's own start; another party asks again.
     months.set(`${calendar.month}|adults=2&children=0`, calendar)
