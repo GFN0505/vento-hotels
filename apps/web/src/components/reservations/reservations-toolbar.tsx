@@ -3,6 +3,7 @@
 // when one hotel is chosen.
 import { useQuery } from '@tanstack/react-query'
 import {
+  defaultReservationSort,
   RESERVATION_SOURCES,
   RESERVATION_STATUSES,
   SOURCE_LABELS,
@@ -23,6 +24,14 @@ const VIEWS = [
   { value: 'upcoming', label: 'Upcoming' },
   { value: 'booked_today', label: 'Booked today' },
   { value: 'all', label: 'All' },
+] as const
+
+// Phones have no column headings to press, so the order sits with the filters there.
+const SORTS = [
+  { value: 'booked_desc', label: 'Newest booking first' },
+  { value: 'booked', label: 'Oldest booking first' },
+  { value: 'arrival', label: 'Soonest arrival first' },
+  { value: 'arrival_desc', label: 'Latest arrival first' },
 ] as const
 
 type Props = {
@@ -143,6 +152,14 @@ export function ReservationsToolbar({ search, onSearch, propertyId }: Props) {
         >
           Deposit due
         </Toggle>
+        {wide ? null : (
+          <SelectPill
+            label="Order"
+            value={search.sort}
+            options={SORTS.filter((sort) => sort.value !== defaultReservationSort(view))}
+            onChange={(sort) => onSearch({ sort: sort as ReservationsSearch['sort'] })}
+          />
+        )}
       </div>
       {arrivals ? (
         <div className="flex flex-wrap items-end gap-3">
@@ -182,7 +199,10 @@ export function ReservationsToolbar({ search, onSearch, propertyId }: Props) {
           hideLabel
           value={view}
           options={VIEWS}
-          onChange={(next) => onSearch({ view: next === 'upcoming' ? undefined : next })}
+          onChange={(next) =>
+            // Each view opens in its own order.
+            onSearch({ view: next === 'upcoming' ? undefined : next, sort: undefined })
+          }
         />
         <div className="relative w-full sm:w-80">
           <Search

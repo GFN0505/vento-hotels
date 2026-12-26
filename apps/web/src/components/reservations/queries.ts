@@ -1,6 +1,6 @@
 // The Reservations list's URL state and query, shared by the route, the page and the booking sheet
 // (which refreshes the list after a booking).
-import type { ReservationSource, ReservationStatus } from '@vento/shared'
+import type { ReservationSort, ReservationSource, ReservationStatus } from '@vento/shared'
 
 export const PAGE_SIZE = 50
 
@@ -13,6 +13,8 @@ export type ReservationsSearch = {
   arrivalFrom?: string | undefined
   arrivalTo?: string | undefined
   depositDue?: boolean | undefined
+  // Left out: the view's own order.
+  sort?: ReservationSort | undefined
   page?: number | undefined
   // 'group': New group booking (brick 14).
   sheet?: 'new' | 'group' | undefined

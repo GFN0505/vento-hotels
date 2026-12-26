@@ -1,12 +1,14 @@
 // The Reservations list: a group page (one hotel, or every hotel the member sees), views Upcoming,
 // Booked today and All, search by name, phone, email or number, and filters. Server-paginated.
 import {
+  defaultReservationSort,
   isForeign,
   type ListReservationsInput,
   type listReservationsSchema,
   type Page,
   pageOffset,
   type ReservationRow,
+  type ReservationSort,
   toAmount,
   toPage,
 } from '@vento/shared'
@@ -60,6 +62,15 @@ function searchFilter(q: string | undefined): SQL | undefined {
 // The first stay's room type (one room per reservation in this brick's screens).
 const roomTypeName = sql<string>`(select rt.name from ${stays} s join ${roomTypes} rt on rt.id = s.room_type_id where s.reservation_id = ${reservations}.id order by s.arrival limit 1)`
 
+// Every order ends on the id, so pages never repeat or skip a booking.
+const byGuest = [asc(guests.lastName), asc(guests.firstName), asc(reservations.id)]
+const ORDERS: Record<ReservationSort, SQL[]> = {
+  arrival: [asc(reservations.arrival), ...byGuest],
+  arrival_desc: [desc(reservations.arrival), ...byGuest],
+  booked_desc: [desc(reservations.bookedAt), desc(reservations.id)],
+  booked: [asc(reservations.bookedAt), asc(reservations.id)],
+}
+
 export async function listReservations(
   db: Database,
   access: Access,
@@ -94,15 +105,7 @@ export async function listReservations(
       : undefined,
     searchFilter(query.q),
   )
-  const order =
-    query.view === 'booked_today'
-      ? [desc(reservations.bookedAt)]
-      : [
-          asc(reservations.arrival),
-          asc(guests.lastName),
-          asc(guests.firstName),
-          asc(reservations.id),
-        ]
+  const order = ORDERS[query.sort ?? defaultReservationSort(query.view)]
   const [rows, [total]] = await Promise.all([
     db
       .select({
@@ -126,6 +129,7 @@ export async function listReservations(
         paid: paidSql,
         total: reservations.quotedTotal,
         bookedAt: reservations.bookedAt,
+        timeZone: properties.timeZone,
         // Cancelled and no-show rows: what is to charge, and whether anything was waived.
         penaltyToCharge: sql<
           string | null
@@ -179,6 +183,7 @@ export async function listReservations(
             : null
         : null,
     bookedAt: row.bookedAt.toISOString(),
+    timeZone: row.timeZone,
   }))
   return toPage(items, total?.value ?? 0, query)
 }

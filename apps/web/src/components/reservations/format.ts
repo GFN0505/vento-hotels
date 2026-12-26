@@ -91,6 +91,14 @@ export function instantLabel(iso: string, timeZone: string, withDay = false): st
   return `${withDay ? dayLabel(date, true) : dateLabel(date)}, ${time}`
 }
 
+// When it was booked, for the list: "26 Dec, 16:09"; another year is named ("26 Dec 2025, 16:09").
+export function bookedLabel(iso: string, timeZone: string, now = new Date()): string {
+  const year = (date: string) => date.slice(0, 4)
+  const same = year(instantDate(iso, timeZone)) === year(instantDate(now.toISOString(), timeZone))
+  const label = instantLabel(iso, timeZone)
+  return same ? label.replace(/ \d{4},/, ',') : label
+}
+
 // The booking site's payment on a reservation (Stage 4 brick 2): the hold while the guest pays,
 // then paid or released.
 export function sitePaymentLine(
