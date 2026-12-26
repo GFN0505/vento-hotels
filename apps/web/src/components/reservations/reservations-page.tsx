@@ -3,6 +3,7 @@
 // URL; New reservation (N) opens the booking sheet for members who make bookings.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { defaultReservationSort } from '@vento/shared'
 import { CalendarDays, Plus, SearchX, Users } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
@@ -69,6 +70,7 @@ export function ReservationsPage({ search, onSearch }: Props) {
         arrivalFrom: search.arrivalFrom,
         arrivalTo: search.arrivalTo,
         depositDue: search.depositDue,
+        sort: search.sort,
         page,
         pageSize: PAGE_SIZE,
       },
@@ -97,6 +99,7 @@ export function ReservationsPage({ search, onSearch }: Props) {
     return <NoAccess what="reservations" ask="Ask your GM if you need them." />
   }
 
+  const ownSort = defaultReservationSort(search.view ?? 'upcoming')
   const where = scope ? scopeName(scope) : ''
   const filtered = hasFilters(search)
   const total = list.data?.total
@@ -194,6 +197,8 @@ export function ReservationsPage({ search, onSearch }: Props) {
               rows={list.data.items}
               showHotel={scope.kind === 'all'}
               dimmed={list.isPlaceholderData}
+              sort={search.sort ?? ownSort}
+              onSort={(next) => onSearch({ sort: next === ownSort ? undefined : next })}
             />
           </ScrollRegion>
         )}

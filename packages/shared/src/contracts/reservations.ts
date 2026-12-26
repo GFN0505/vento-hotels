@@ -396,9 +396,19 @@ export const createdReservationSchema = z.object({
 export const RESERVATION_VIEWS = ['upcoming', 'booked_today', 'all'] as const
 export type ReservationView = (typeof RESERVATION_VIEWS)[number]
 
+// By arrival (soonest or latest first) or by when it was booked (newest or oldest first).
+export const RESERVATION_SORTS = ['arrival', 'arrival_desc', 'booked_desc', 'booked'] as const
+export type ReservationSort = (typeof RESERVATION_SORTS)[number]
+
+// Upcoming opens on who arrives next (the desk works from it); the other views on the newest booking.
+export const defaultReservationSort = (view: ReservationView): ReservationSort =>
+  view === 'upcoming' ? 'arrival' : 'booked_desc'
+
 export const listReservationsSchema = pageQuerySchema.extend({
   propertyId: idSchema.optional(),
   view: z.enum(RESERVATION_VIEWS).default('upcoming'),
+  // Left out: the view's own order (defaultReservationSort).
+  sort: z.enum(RESERVATION_SORTS).optional(),
   q: z.string().trim().max(120).optional(),
   status: reservationStatusSchema.optional(),
   roomTypeId: idSchema.optional(),
@@ -430,6 +440,8 @@ export const reservationRowSchema = z.object({
   // Cancelled and no-show rows: the penalty to charge, waived, or none.
   penalty: z.object({ amount: z.string(), waived: z.boolean() }).nullable(),
   bookedAt: z.iso.datetime(),
+  // The hotel's, so the booked time reads the same on every device.
+  timeZone: z.string(),
 })
 export type ReservationRow = z.infer<typeof reservationRowSchema>
 

@@ -112,6 +112,7 @@ export async function supportBills(
     propertyId,
     view: 'all',
     status: 'checked_in',
+    sort: 'arrival',
     page: input.page,
     pageSize: input.pageSize,
   })

@@ -1,18 +1,60 @@
 // The Reservations table (DSComponents: "Table · the one list pattern"): Guest (with how they booked
-// and Foreign national underneath), Booking, Stay (with the room type), Status, Deposit, Total; Hotel
+// and Foreign national underneath), Booking, Booked (when it was made), Stay (with the room type), Status, Deposit, Total; Hotel
 // first under All hotels. Compact enough that Total shows at 1280px without scrolling. The whole row
-// opens the reservation (keyboards use the guest's link). Below md each row is a card.
+// opens the reservation (keyboards use the guest's link). Booked and Stay sort the list. Below md each row is a card.
 import { Link } from '@tanstack/react-router'
-import { type ReservationRow, SOURCE_LABELS } from '@vento/shared'
-import { ChevronRight } from 'lucide-react'
+import { type ReservationRow, type ReservationSort, SOURCE_LABELS } from '@vento/shared'
+import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react'
 import { TD, TH } from '@/components/settings/table-styles'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { cn } from '@/lib/cn'
-import { depositShort, isOverdue, naira, statusLabel, statusTone, stayLine } from './format'
+import {
+  bookedLabel,
+  depositShort,
+  isOverdue,
+  naira,
+  statusLabel,
+  statusTone,
+  stayLine,
+} from './format'
 
-type Props = { rows: readonly ReservationRow[]; showHotel: boolean; dimmed: boolean }
+type SortProps = { sort: ReservationSort; onSort: (sort: ReservationSort) => void }
+type Props = SortProps & {
+  rows: readonly ReservationRow[]
+  showHotel: boolean
+  dimmed: boolean
+}
 
-export function ReservationsTable({ rows, showHotel, dimmed }: Props) {
+// A heading that sorts: the first press takes the order people want first, the next turns it round.
+function SortHeading({
+  label,
+  first,
+  second,
+  sort,
+  onSort,
+}: SortProps & { label: string; first: ReservationSort; second: ReservationSort }) {
+  const on = sort === first || sort === second
+  const down = sort.endsWith('_desc')
+  const Arrow = down ? ArrowDown : ArrowUp
+  return (
+    <th scope="col" className={TH} aria-sort={on ? (down ? 'descending' : 'ascending') : undefined}>
+      <span className="md:hidden">{label}</span>
+      <button
+        type="button"
+        onClick={() => onSort(sort === first ? second : first)}
+        className={cn(
+          '-my-1 inline-flex h-6 items-center gap-1 uppercase hover:text-text max-md:hidden',
+          on && 'text-text',
+        )}
+      >
+        {label}
+        {on ? <Arrow className="size-3.5" aria-hidden="true" /> : null}
+      </button>
+    </th>
+  )
+}
+
+export function ReservationsTable({ rows, showHotel, dimmed, sort, onSort }: Props) {
   return (
     <table
       className={cn(
@@ -33,9 +75,20 @@ export function ReservationsTable({ rows, showHotel, dimmed }: Props) {
           <th scope="col" className={TH}>
             Booking
           </th>
-          <th scope="col" className={TH}>
-            Stay
-          </th>
+          <SortHeading
+            label="Booked"
+            first="booked_desc"
+            second="booked"
+            sort={sort}
+            onSort={onSort}
+          />
+          <SortHeading
+            label="Stay"
+            first="arrival"
+            second="arrival_desc"
+            sort={sort}
+            onSort={onSort}
+          />
           <th scope="col" className={TH}>
             Status
           </th>
@@ -66,6 +119,7 @@ export function endedTotal(row: Pick<ReservationRow, 'status' | 'penalty'>): str
 
 function Row({ row, showHotel }: { row: ReservationRow; showHotel: boolean }) {
   const ended = endedTotal(row)
+  const [bookedOn, bookedTime] = bookedLabel(row.bookedAt, row.timeZone).split(', ')
   const sub = [SOURCE_LABELS[row.source], row.foreign ? 'Foreign national' : null]
     .filter(Boolean)
     .join(' · ')
@@ -104,6 +158,13 @@ function Row({ row, showHotel }: { row: ReservationRow; showHotel: boolean }) {
         </span>
       </td>
       <td className={cn(TD, 'num whitespace-nowrap text-text-2 max-md:text-sm')}>{row.number}</td>
+      <td className={cn(TD, 'num whitespace-nowrap text-text-2 max-md:text-sm')}>
+        <span className="md:hidden">Booked </span>
+        {bookedOn}
+        <span className="md:hidden">, {bookedTime}</span>
+        {/* Its own line in the table, which has little width to spare. */}
+        <span className="block text-sm text-text-3 max-md:hidden">{bookedTime}</span>
+      </td>
       <td className={cn(TD, 'whitespace-nowrap max-md:basis-full')}>
         <span className="num block">{stayLine(row.arrival, row.departure)}</span>
         <span className="block text-sm text-text-3">{row.roomTypeName}</span>

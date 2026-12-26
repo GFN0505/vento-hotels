@@ -1,7 +1,7 @@
 // The Reservations list (spec: stage-1-availability-and-reservations, "Reservations list"). View,
 // search, filters, page and the New reservation sheet live in the URL.
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import type { ReservationSource, ReservationStatus } from '@vento/shared'
+import type { ReservationSort, ReservationSource, ReservationStatus } from '@vento/shared'
 import { useCallback } from 'react'
 import type { OnReservationsSearch, ReservationsSearch } from '@/components/reservations/queries'
 import { ReservationsPage } from '@/components/reservations/reservations-page'
@@ -29,6 +29,8 @@ const SOURCES: readonly ReservationSource[] = [
   'travel_agent',
 ]
 
+const SORTS: readonly ReservationSort[] = ['arrival', 'arrival_desc', 'booked_desc', 'booked']
+
 const date = (value: unknown) =>
   typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined
 const oneOf = <T extends string>(list: readonly T[], value: unknown) =>
@@ -46,6 +48,7 @@ function readSearch(search: Record<string, unknown>): ReservationsSearch {
     arrivalFrom: date(search.arrivalFrom),
     arrivalTo: date(search.arrivalTo),
     depositDue: search.depositDue === true || search.depositDue === 'true' ? true : undefined,
+    sort: oneOf(SORTS, search.sort),
     page: Number.isInteger(page) && page > 1 ? page : undefined,
     sheet: search.sheet === 'new' || search.sheet === 'group' ? search.sheet : undefined,
     approval:

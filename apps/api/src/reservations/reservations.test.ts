@@ -422,6 +422,33 @@ describe.skipIf(!url)('availability and new reservations', () => {
       }
     })
 
+    it('opens All on the newest booking, Upcoming on the next arrival, and sorts by either', async () => {
+      const rows = async (input: Record<string, unknown>) =>
+        (
+          await t.rpc<Page<ReservationRow>>(k.frontDesk.cookie, 'reservations/list', {
+            propertyId: k.vi.id,
+            pageSize: 100,
+            ...input,
+          })
+        ).data.items
+      const sorted = (values: string[], down = false) => {
+        const up = [...values].sort()
+        return down ? up.reverse() : up
+      }
+      const booked = (items: ReservationRow[]) => items.map((row) => row.bookedAt)
+      const arrivals = (items: ReservationRow[]) => items.map((row) => row.arrival)
+      const all = await rows({ view: 'all' })
+      expect(all.length).toBeGreaterThan(1)
+      expect(all[0]?.timeZone).toBe('Africa/Lagos')
+      expect(booked(all)).toEqual(sorted(booked(all), true))
+      const upcoming = await rows({})
+      expect(arrivals(upcoming)).toEqual(sorted(arrivals(upcoming)))
+      const oldest = await rows({ sort: 'booked' })
+      expect(booked(oldest)).toEqual(sorted(booked(oldest)))
+      const latest = await rows({ view: 'all', sort: 'arrival_desc' })
+      expect(arrivals(latest)).toEqual(sorted(arrivals(latest), true))
+    })
+
     it('shows bookings taken today and lets finance read but not book', async () => {
       const today = await t.rpc<Page<ReservationRow>>(k.finance.cookie, 'reservations/list', {
         view: 'booked_today',
