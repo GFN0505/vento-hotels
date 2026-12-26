@@ -180,6 +180,8 @@ export const bookingSiteSettingsSchema = z.object({
   transfer: transferSettingsSchema,
   // Paystack is switched off for this whole server (decision 0056): the page doesn't mention it.
   paystackOff: z.boolean(),
+  // Without taxes no night has a price: the site can't be switched on until they're set up.
+  taxesSetUp: z.boolean(),
   // Decision 0056: Reserve free, its cut-off, and what a guarantee costs to cancel.
   reserve: reserveSettingsSchema,
   roomTypes: z.array(
@@ -314,6 +316,9 @@ export const siteHotelSchema = z.object({
   // the last.
   firstArrival: calendarDateSchema,
   lastArrival: calendarDateSchema,
+  // False while the hotel can't price a night (its taxes aren't set up): the page gives the phone
+  // and WhatsApp instead of the calendar.
+  open: z.boolean(),
 })
 export type SiteHotel = z.infer<typeof siteHotelSchema>
 

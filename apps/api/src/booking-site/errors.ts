@@ -14,6 +14,9 @@ export class SiteProblem extends Error {
 }
 
 export const siteOff = () => new SiteProblem(404, 'SITE_OFF', SITE_OFF)
+// Switched on, but the hotel's taxes aren't set up, so nothing can be priced.
+export const siteNotOpen = () =>
+  new SiteProblem(409, 'SITE_NOT_OPEN', "Online booking isn't open yet. Contact the hotel to book.")
 export const bookingNotFound = () =>
   new SiteProblem(404, 'BOOKING_NOT_FOUND', "We couldn't find that booking. Check the link.")
 export const badDates = (message: string) => new SiteProblem(400, 'DATES', message)

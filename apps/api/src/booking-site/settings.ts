@@ -39,7 +39,9 @@ import { roomTypes } from '../db/schema/rooms.ts'
 import { properties } from '../db/schema/tenancy.ts'
 import { notifyOwners } from '../finance/bank-accounts.ts'
 import { loadHotel } from '../finance/context.ts'
+import { taxesNotSetUp } from '../finance/errors.ts'
 import { methodSettings } from '../finance/payment-methods.ts'
+import { taxesSetUp } from '../finance/taxes.ts'
 import { paystackOn } from '../paystack/switch.ts'
 import type { EmailProvider } from '../providers/email.ts'
 import type { StorageProvider } from '../providers/storage.ts'
@@ -200,6 +202,7 @@ async function readSettings(
     companyConnection(db, access.organizationId, hotel.entityId),
   ])
   const transfer = await transferView(db, access, hotel, site)
+  const taxed = await taxesSetUp(db, { organizationId: access.organizationId, id: hotel.id })
   const textOf = new Map(texts.map((row) => [row.roomTypeId, row]))
   return {
     propertyId: hotel.id,
@@ -218,6 +221,7 @@ async function readSettings(
     paystackBlocked: connectionProblem(connection, hotel),
     transfer,
     paystackOff: !paystackOn(),
+    taxesSetUp: taxed,
     reserve: {
       freeReserve: site?.freeReserve ?? true,
       releaseAt: site?.releaseAt.slice(0, 5) ?? SITE_RESERVE_RULES.defaultReleaseAt,
@@ -322,6 +326,12 @@ export async function saveBookingSite(
     return await db.transaction(async (tx) => {
       const hotel = await hotelOf(tx, access, ask.propertyId, tx)
       const before = await ensureSite(tx, access, hotel)
+      // Never switched on without taxes: no night would have a price. One already on can still be
+      // edited, or switched off.
+      if (ask.on && !before.on) {
+        const ready = await taxesSetUp(tx, { organizationId: access.organizationId, id: hotel.id })
+        if (!ready) throw taxesNotSetUp(hotel.name)
+      }
       const [after] = await tx
         .update(bookingSites)
         .set({

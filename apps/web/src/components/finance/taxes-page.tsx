@@ -85,6 +85,8 @@ function HotelTaxes({ propertyId }: { propertyId: string }) {
     mutationFn: () => api.taxes.setUp({ propertyId }),
     onSuccess: (setup) => {
       saved(setup)
+      // The booking site can be switched on now.
+      void client.invalidateQueries({ queryKey: orpc.bookingSite.key() })
       toast.success(`Taxes set up for ${setup.property.name}`)
     },
     onError: (error) => toast.error(problemMessage(error)),
