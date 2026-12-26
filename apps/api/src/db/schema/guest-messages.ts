@@ -74,7 +74,7 @@ export const guestMessageTemplates = pgTable(
     organizationId: organizationId(),
     propertyId: uuid().notNull(),
     kind: guestMessageKindEnum().notNull(),
-    // Off until the hotel turns it on.
+    // Every insert sets it from GUEST_MESSAGE_ON_BY_DEFAULT (all on, owner 26 Dec 2026).
     on: boolean().notNull().default(false),
     emailSubject: text().notNull(),
     emailText: text().notNull(),
