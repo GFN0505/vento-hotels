@@ -97,6 +97,18 @@ export async function logged(tx: Tx, reservationId: string, sent: Sent) {
     .onConflictDoNothing()
 }
 
+// Confirmations start on (GUEST_MESSAGE_ON_BY_DEFAULT), so the demo's history and walkthrough
+// bookings would each queue one to fake addresses. Off until seedGuestMessages turns them on.
+export async function holdConfirmations(tx: Tx, organizationId: string, propertyId: string) {
+  await tx.insert(guestMessageTemplates).values({
+    organizationId,
+    propertyId,
+    kind: 'confirmation',
+    on: false,
+    ...DEFAULT_TEMPLATES.confirmation,
+  })
+}
+
 export async function seedGuestMessages(tx: Tx, context: Context): Promise<string[]> {
   const hotels = await tx
     .select({ id: properties.id, businessDate: properties.businessDate })
@@ -115,7 +127,10 @@ export async function seedGuestMessages(tx: Tx, context: Context): Promise<strin
           ...DEFAULT_TEMPLATES[kind],
           whatsappStatus: demo ? 'approved' : 'not_set_up',
         })
-        .onConflictDoNothing()
+        .onConflictDoUpdate({
+          target: [guestMessageTemplates.propertyId, guestMessageTemplates.kind],
+          set: { on: true, whatsappStatus: demo ? 'approved' : 'not_set_up' },
+        })
     }
   }
   const [vi] = hotels.filter((h) => h.id === context.vi)

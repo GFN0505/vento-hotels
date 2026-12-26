@@ -454,13 +454,13 @@ describe.skipIf(!url)('guest profiles', { timeout: 120_000 }, () => {
         .from(guestIdDocuments)
         .where(eq(guestIdDocuments.id, document?.id ?? ''))
       expect(movedDoc?.guestId).toBe(kept.guestId)
+      // The booking's own confirmation is queued too (on by default), so count them all.
       const messages = await t.db
-        .select({ id: guestMessages.id })
+        .select({ guestId: guestMessages.guestId, kind: guestMessages.kind })
         .from(guestMessages)
-        .where(
-          and(eq(guestMessages.guestId, kept.guestId), eq(guestMessages.reservationId, other.id)),
-        )
-      expect(messages).toHaveLength(1)
+        .where(eq(guestMessages.reservationId, other.id))
+      expect(messages.map((m) => m.kind)).toContain('pre_arrival')
+      expect(messages.every((m) => m.guestId === kept.guestId)).toBe(true)
 
       const [event] = await auditFor(t, k.orgId, 'guest.merged', kept.guestId)
       expect(event?.after).toMatchObject({
@@ -472,7 +472,7 @@ describe.skipIf(!url)('guest profiles', { timeout: 120_000 }, () => {
           reservations: 1,
           stays: 1,
           conversations: 1,
-          guestMessages: 1,
+          guestMessages: messages.length,
           notes: 1,
           idDocuments: 1,
         },

@@ -50,7 +50,7 @@ import { seedEmployees } from './employees.ts'
 import { seedFinance } from './finance.ts'
 import { type PendingFile, seedFrontDesk, writeIdPhotos } from './front-desk.ts'
 import { seedGroups } from './groups.ts'
-import { seedGuestMessages } from './guest-messages.ts'
+import { holdConfirmations, seedGuestMessages } from './guest-messages.ts'
 import { seedGuestProfiles } from './guest-profiles.ts'
 import { seedHousekeeping } from './housekeeping.ts'
 import { seedInstagramInbox } from './instagram-inbox.ts'
@@ -319,6 +319,7 @@ export async function seedDemo(db: Database, options: SeedOptions): Promise<Seed
       await tx
         .insert(lateCheckOutRules)
         .values({ organizationId, propertyId: hotelIds[key], effectiveFrom: '2000-01-01' })
+      await holdConfirmations(tx, organizationId, hotelIds[key])
     }
 
     const seeded: {
