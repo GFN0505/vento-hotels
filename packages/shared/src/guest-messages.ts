@@ -43,6 +43,7 @@ export const GUEST_MESSAGE_WHEN: Record<GuestMessageKind, string> = {
 // On until the hotel turns them off: a guest asked to transfer must be told where, and told when the
 // booking is released. The others start off until the hotel saves them.
 export const GUEST_MESSAGE_ON_BY_DEFAULT: ReadonlySet<GuestMessageKind> = new Set([
+  'confirmation',
   'transfer_instructions',
   'transfer_released',
   'arrival_check',

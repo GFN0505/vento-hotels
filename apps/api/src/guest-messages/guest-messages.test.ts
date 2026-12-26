@@ -155,7 +155,8 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       const read = await settings(k.gm.cookie)
       expect(read.status).toBe(200)
       expect(read.data.templates.map((tpl) => [tpl.kind, tpl.on])).toEqual([
-        ['confirmation', false],
+        // On by default since the owner's 26 Dec 2026 test: a booked guest always hears back.
+        ['confirmation', true],
         ['pre_arrival', false],
         ['review_request', false],
         // Decision 0055: on until the hotel turns them off, so a transfer booking is never silent.
@@ -175,21 +176,31 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       expect(bad.status).toBe(400)
       const confirmation = read.data.templates[0]
       if (!confirmation) throw new Error('no template')
-      const saved = await saveTemplate(k.gm.cookie, {
-        kind: 'confirmation',
-        on: true,
+      const texts = {
+        kind: 'confirmation' as const,
         emailSubject: confirmation.emailSubject,
         emailText: confirmation.emailText,
         smsText: confirmation.smsText,
-      })
+      }
+      const off = await saveTemplate(k.gm.cookie, { ...texts, on: false })
+      expect(off.data.templates[0]?.on).toBe(false)
+      const saved = await saveTemplate(k.gm.cookie, { ...texts, on: true })
       expect(saved.status).toBe(200)
       expect(saved.data.templates[0]?.on).toBe(true)
-      const [event] = await auditFor(t, k.orgId, 'guest_messages.template_changed')
-      expect(event).toMatchObject({
-        actorName: 'Tunde Bello',
-        before: { kind: 'confirmation', on: false },
-        after: { kind: 'confirmation', on: true },
-      })
+      const events = await auditFor(t, k.orgId, 'guest_messages.template_changed')
+      expect(events).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            actorName: 'Tunde Bello',
+            before: expect.objectContaining({ kind: 'confirmation', on: true }),
+            after: expect.objectContaining({ kind: 'confirmation', on: false }),
+          }),
+          expect.objectContaining({
+            before: expect.objectContaining({ kind: 'confirmation', on: false }),
+            after: expect.objectContaining({ kind: 'confirmation', on: true }),
+          }),
+        ]),
+      )
       expect((await settings(k.frontDesk.cookie)).status).toBe(403)
       expect((await settings(ikejaGm.cookie)).status).toBe(404)
       expect((await settings(k.other.cookie)).status).toBe(404)
