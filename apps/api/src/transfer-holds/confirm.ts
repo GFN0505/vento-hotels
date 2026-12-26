@@ -1,7 +1,8 @@
 // Confirm payment — I've seen this in the bank account (decision 0055): someone with Take payment at
 // the hotel, on their own open shift, records the held booking's transfer on Folio A through the
 // desk's own take-payment path (the session reference unique in the group, Not confirmed until a
-// manager confirms it or the statement matches it, as any desk transfer), the hold ends confirmed,
+// manager confirms it or the statement matches it, as any desk transfer; the owner's own is final at
+// once, decision 0041), the hold ends confirmed,
 // the guest's confirmation is queued and the owner's report lists it. One transaction, idempotent by
 // the dialog's key. Lock order as every money path: the hotel, the reservation, then the hold, so a
 // release racing this waits, then finds it confirmed (or this finds it released and says so).
@@ -16,6 +17,7 @@ import {
   transferReferenceSchema,
 } from '@vento/shared'
 import { and, asc, eq } from 'drizzle-orm'
+import { ownerSelfApproves } from '../approvals/owner-self-approval.ts'
 import { recordAudit } from '../audit/record.ts'
 import { reservations, stays } from '../db/schema/reservations.ts'
 import { transferHolds } from '../db/schema/transfer-holds.ts'
@@ -31,8 +33,9 @@ import { referenceInvalid, TAKE_ONLY } from '../folios/errors.ts'
 import { requireOpenStay } from '../folios/post.ts'
 import { queueMessages } from '../guest-messages/queue.ts'
 import { matchAfterPayments } from '../matching/run.ts'
+import { applyConfirmation, findTransfer } from '../payments/confirm.ts'
 import { takeInTx } from '../payments/take.ts'
-import { type Access, scopeToProperties } from '../tenancy/access.ts'
+import { type Access, can, scopeToProperties } from '../tenancy/access.ts'
 import { holdEnded, holdNotFound, lockHold } from './context.ts'
 import { receivedOn } from './release.ts'
 
@@ -134,6 +137,22 @@ export async function confirmBookingTransfer(
           updatedAt: now,
         })
         .where(eq(transferHolds.id, hold.id))
+      // Decision 0041: the owner has just said they saw it in the bank, so nobody else is asked.
+      if (ownerSelfApproves(access) && can(access, 'payment.confirm_transfer')) {
+        const { payment } = await findTransfer(tx, access, paymentId)
+        await applyConfirmation(
+          tx,
+          access,
+          {
+            payment,
+            businessDate: money.hotel.businessDate,
+            reservationNumber: reservation.number,
+            guestName: guestNameOf(money.loaded),
+          },
+          'direct',
+          null,
+        )
+      }
       // The guest's confirmation now the money is seen (once per channel, ever).
       await queueMessages(tx, { reservationId: reservation.id, kind: 'confirmation' })
       await recordAudit(tx, access, {

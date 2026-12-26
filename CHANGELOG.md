@@ -4,6 +4,7 @@ User-visible changes, newest first, written for customers. Format: [Keep a Chang
 
 ## [Unreleased]
 ### Changed
+- **When the owner confirms a guest's transfer, it's confirmed everywhere.** The reservation no longer says "not confirmed in the bank yet" after the owner pressed **Confirm payment**, and check-in and check-out don't wait for anyone else. It's listed on the owner's daily report. For everyone else, a second person or the bank statement still confirms the money.
 - **Every guest message starts on for a new hotel.** Pre-arrival and review request no longer wait to be switched on; turn any message off on **Guests & sales › Messages › Templates**. Connecting WhatsApp no longer switches the messages off.
 
 ### Fixed
