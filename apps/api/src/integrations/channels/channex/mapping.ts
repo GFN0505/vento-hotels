@@ -183,6 +183,9 @@ export const ratePlanOptionsSchema = z.object({
   ),
 })
 
+// One task per accepted call: { data: [{ id, type: 'task' }] }.
+export const taskIdsSchema = z.object({ data: z.array(z.object({ id: z.string() })) })
+
 export const ariResultSchema = z.object({
   data: z.unknown().optional(),
   meta: z

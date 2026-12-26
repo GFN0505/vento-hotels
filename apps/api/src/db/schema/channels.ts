@@ -187,6 +187,8 @@ export const channelPushes = pgTable(
     // The later successful push that sent everything this one held.
     coveredById: uuid().references((): AnyPgColumn => channelPushes.id, { onDelete: 'set null' }),
     valuesSent: integer(),
+    // The provider's reference for each call of the attempt that went through (Channex's task ids).
+    providerTaskIds: jsonb().$type<string[]>().notNull().default([]),
     // Full resync: who asked ("Tunde Bello", "Save mapping"); null for change pushes.
     requestedByName: text(),
     ...timestamps,

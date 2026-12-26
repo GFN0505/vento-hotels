@@ -7,6 +7,7 @@
 // the desk; another group, an Ikeja-only GM and the webhook's secret.
 import {
   addDays,
+  CHANNEL_WAIT_MINUTES,
   type ChannelIncoming,
   demoProviderRatePlanId,
   demoProviderRoomTypeId,
@@ -245,11 +246,15 @@ describe.skipIf(!url)('bookings from channels', { timeout: 120_000 }, () => {
     expect((await reservationOf(base.reference))?.departure).toBe(addDays(DAY, 20))
   })
 
-  it('needs a look when a change waited an hour for a booking that never came', async () => {
+  it('needs a look when a change waited 20 minutes for a booking that never came', async () => {
     const changed = revision({ status: 'modified' })
     const early = await send(changed)
     expect(early.result).toBe('waiting')
-    await processEvent(deps, early.id ?? '', new Date(Date.now() + HOUR + 1000))
+    await processEvent(
+      deps,
+      early.id ?? '',
+      new Date(Date.now() + CHANNEL_WAIT_MINUTES * 60_000 + 1000),
+    )
     const event = await eventOf(early.id)
     expect(event.result).toBe('needs_look')
     expect(event.message).toContain('never reached Vento')

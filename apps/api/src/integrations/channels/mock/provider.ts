@@ -13,6 +13,7 @@ import type {
   FetchedRevision,
   ProviderChannel,
   ProviderRoomsList,
+  PushResult,
   WebhookNotice,
 } from '../provider.ts'
 import { ChannelProviderUnavailable } from '../provider.ts'
@@ -49,13 +50,17 @@ export class DemoChannelsProvider implements ChannelProvider {
     this.#failNext.add(providerPropertyId)
   }
 
-  async pushAri(credentials: ChannelCredentials, batch: AriBatch, heartbeat?: () => Promise<void>) {
+  async pushAri(
+    credentials: ChannelCredentials,
+    batch: AriBatch,
+    heartbeat?: () => Promise<void>,
+  ): Promise<PushResult> {
     await heartbeat?.()
     if (this.#failNext.delete(credentials.providerPropertyId)) {
       throw new ChannelProviderUnavailable(DEMO_FAILURE)
     }
     this.pushes.push({ providerPropertyId: credentials.providerPropertyId, at: new Date(), batch })
-    return { values: batch.availability.length + batch.rates.length }
+    return { values: batch.availability.length + batch.rates.length, taskIds: [] }
   }
 
   // The last value recorded for a room type or rate plan on a night (tests).

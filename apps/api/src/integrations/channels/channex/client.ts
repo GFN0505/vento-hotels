@@ -16,6 +16,7 @@ import {
   type FetchedRevision,
   type ProviderChannel,
   type ProviderRoomsList,
+  type PushResult,
   type WebhookNotice,
 } from '../provider.ts'
 import { parseChannexRevision, parseChannexWebhook, revisionsOf } from './bookings.ts'
@@ -30,11 +31,14 @@ import {
   restrictionItems,
   roomsOf,
   roomTypeOptionsSchema,
+  taskIdsSchema,
   warningMessage,
 } from './mapping.ts'
 
 export const CHANNEX_STAGING_URL = 'https://staging.channex.io/api/v1'
-export const BATCH_SIZE = 1000
+// Big enough that a full resync is one call per endpoint for nearly every hotel (certification
+// expects 2 calls); about 2 MB at most.
+export const BATCH_SIZE = 10_000
 // Channex: 10 ARI updates per minute per property, per endpoint.
 export const ARI_CALLS_PER_MINUTE = 10
 const TIMEOUT_MS = 15_000
@@ -181,39 +185,60 @@ export class ChannexProvider implements ChannelProvider {
     }
   }
 
+  // Every call is made even when Channex refuses one (its other values still count, and a refused
+  // price must not stop the rest); refusals are collected. No answer, a 429 or a wrong key stops it.
   async #send(
     credentials: ChannelCredentials,
     endpoint: Endpoint,
     values: readonly unknown[],
     heartbeat: (() => Promise<void>) | undefined,
+    outcome: { taskIds: string[]; refusals: ChannelProviderRejected[] },
   ) {
     for (let start = 0; start < values.length; start += BATCH_SIZE) {
       await this.#slot(credentials.providerPropertyId, endpoint)
       await heartbeat?.()
-      const body = await this.#request(credentials, 'POST', `/${endpoint}`, {
-        values: values.slice(start, start + BATCH_SIZE),
-      })
+      let body: unknown
+      try {
+        body = await this.#request(credentials, 'POST', `/${endpoint}`, {
+          values: values.slice(start, start + BATCH_SIZE),
+        })
+      } catch (error) {
+        if (!(error instanceof ChannelProviderRejected) || error.message === WRONG_CREDENTIALS) {
+          throw error
+        }
+        outcome.refusals.push(error)
+        continue
+      }
+      const tasks = taskIdsSchema.safeParse(body).data?.data ?? []
+      outcome.taskIds.push(...tasks.map((task) => task.id))
       const warnings = ariResultSchema.safeParse(body).data?.meta?.warnings ?? []
       const message = warningMessage(warnings)
-      if (message) throw new ChannelProviderRejected(message)
+      if (message) outcome.refusals.push(new ChannelProviderRejected(message))
     }
   }
 
-  async pushAri(credentials: ChannelCredentials, batch: AriBatch, heartbeat?: () => Promise<void>) {
+  async pushAri(
+    credentials: ChannelCredentials,
+    batch: AriBatch,
+    heartbeat?: () => Promise<void>,
+  ): Promise<PushResult> {
     const availability = availabilityItems(
       credentials.providerPropertyId,
       batch.availability,
       batch.today,
     )
     const restrictions = restrictionItems(credentials.providerPropertyId, batch.rates, batch.today)
+    const outcome = { taskIds: [] as string[], refusals: [] as ChannelProviderRejected[] }
     // Availability first: a sold-out night closes before its price moves.
     if (availability.length) {
-      await this.#send(credentials, 'availability', availability, heartbeat)
+      await this.#send(credentials, 'availability', availability, heartbeat, outcome)
     }
     if (restrictions.length) {
-      await this.#send(credentials, 'restrictions', restrictions, heartbeat)
+      await this.#send(credentials, 'restrictions', restrictions, heartbeat, outcome)
     }
-    return { values: availability.length + restrictions.length }
+    const [refused] = outcome.refusals
+    if (refused) throw refused
+    return { values: availability.length + restrictions.length, taskIds: outcome.taskIds }
   }
 
   // The revisions not yet acknowledged, oldest first. Acknowledged ones leave the feed, so the first

@@ -71,7 +71,7 @@ With brick 4, OTAs see the right rooms and prices, but every Booking.com, Expedi
 - Same locks as the desk. The last-room race (an OTA booking and a desk booking at once) never sells twice silently: one gets the room, the other the OTA's is overbooked (tested).
 
 ### Empty, error and edge cases
-- Incoming empty: "Nothing has come in from your channels yet." Duplicate, out-of-order, modify before new (stored, retried when the new arrives, else "Needs a look" after 1 hour), cancel of an unknown booking ("Ignored · not in Vento").
+- Incoming empty: "Nothing has come in from your channels yet." Duplicate, out-of-order, modify before new (stored, retried when the new arrives, else "Needs a look" after 20 minutes, before Channex's 30-minute warning email), cancel of an unknown booking ("Ignored · not in Vento").
 
 ## Behind the scenes
 - **Folio postings / Night audit:** none new; OTA stays are charged at night audit like any stay.
