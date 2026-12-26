@@ -7,6 +7,8 @@
 import {
   addDays,
   CHANNEL_DEBOUNCE_SECONDS,
+  CHANNEL_RATES_QUIET_SECONDS,
+  CHANNEL_WINDOW_DAYS,
   type ChannelLog,
   type ChannelSettings,
   type ChannelStatus,
@@ -26,6 +28,7 @@ import { switchFeature } from '../features/switches.ts'
 import { taxNamed } from '../finance/testing.ts'
 import { ChannexProvider } from '../integrations/channels/channex/client.ts'
 import { DEMO_FAILURE, DemoChannelsProvider } from '../integrations/channels/mock/provider.ts'
+import { ChannelProviderRejected, type PushResult } from '../integrations/channels/provider.ts'
 import { bookStay, cancel, fieldsOf, modify, noShow } from '../reservations/change/testing.ts'
 import { DAY, type KoraBooking, koraBooking, quote } from '../reservations/testing.ts'
 import { outOfOrder, roomsOf } from '../tape-chart/testing.ts'
@@ -88,8 +91,8 @@ describe.skipIf(!url)('channels', { timeout: 120_000 }, () => {
     t.demoChannels.lastAvailability(demoId(), demoProviderRoomTypeId(roomTypeId), date)
   const rateOf = (roomTypeId: string, ratePlanId: string, date: string) =>
     t.demoChannels.lastRate(demoId(), demoProviderRatePlanId(roomTypeId, ratePlanId), date)
-  // Drains what's waiting, as the job does.
-  const drain = async (now = new Date()) => {
+  // Drains what's waiting, as the job does, once rates held to go together are due.
+  const drain = async (now = new Date(Date.now() + 4 * MINUTE)) => {
     const outcome = await pushHotel(deps, k.vi.id, now)
     expect(['sent', 'idle']).toContain(outcome)
   }
@@ -134,7 +137,7 @@ describe.skipIf(!url)('channels', { timeout: 120_000 }, () => {
     expect(bad.status).toBe(400)
   })
 
-  it('maps every room type on BAR and sends 365 days of only the mapped rows', async () => {
+  it('maps every room type on BAR and sends 500 days of only the mapped rows', async () => {
     const rows = Object.values(k.types).flatMap((type) => [
       mapRow('booking_com', type.id, k.bar.id),
       mapRow('expedia', type.id, k.bar.id),
@@ -150,7 +153,7 @@ describe.skipIf(!url)('channels', { timeout: 120_000 }, () => {
     await drain()
     const [push] = t.demoChannels.pushesFor(demoId()).slice(-1)
     if (!push) throw new Error('nothing pushed')
-    // One provider rate plan per room type on BAR (the channels share it), 365 nights each.
+    // One provider rate plan per room type on BAR (the channels share it), 500 nights each.
     const plans = new Set(push.batch.rates.map((rate) => rate.providerRatePlanId))
     expect(plans).toEqual(
       new Set(Object.values(k.types).map((type) => demoProviderRatePlanId(type.id, k.bar.id))),
@@ -159,9 +162,9 @@ describe.skipIf(!url)('channels', { timeout: 120_000 }, () => {
     const exkNights = push.batch.availability.filter(
       (v) => v.providerRoomTypeId === demoProviderRoomTypeId(k.types.exk.id),
     )
-    expect(exkNights).toHaveLength(365)
+    expect(exkNights).toHaveLength(CHANNEL_WINDOW_DAYS)
     expect(exkNights[0]?.date).toBe(DAY)
-    expect(exkNights.at(-1)?.date).toBe(addDays(DAY, 364))
+    expect(exkNights.at(-1)?.date).toBe(addDays(DAY, CHANNEL_WINDOW_DAYS - 1))
     // The night booked before connecting counts: 3 Executive Kings, 1 sold.
     expect(available(k.types.exk.id, addDays(DAY, 40))).toBe(2)
     const resync = await t.db
@@ -171,7 +174,7 @@ describe.skipIf(!url)('channels', { timeout: 120_000 }, () => {
     expect(resync.map((row) => [row.status, row.fromDate, row.toDate])).toContainEqual([
       'sent',
       DAY,
-      addDays(DAY, 364),
+      addDays(DAY, CHANNEL_WINDOW_DAYS - 1),
     ])
     expect((await status(k.gm.cookie)).data.state).toBe('up_to_date')
   })
@@ -451,7 +454,7 @@ describe.skipIf(!url)('channels', { timeout: 120_000 }, () => {
       kind: 'full_resync',
       roomTypes: 'All room types',
       from: DAY,
-      to: addDays(DAY, 364),
+      to: addDays(DAY, CHANNEL_WINDOW_DAYS - 1),
       requestedByName: 'Tunde Bello',
     })
   })
@@ -561,22 +564,125 @@ describe.skipIf(!url)('channels', { timeout: 120_000 }, () => {
     await drain()
   })
 
-  it('holds new changes while a failing push waits for its retry, then sends them with it', async () => {
-    t.channels.demo.failNextPush(demoId())
-    await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(addDays(DAY, 140)))
-    const start = new Date()
-    expect(await pushHotel(deps, k.vi.id, start)).toBe('failed')
+  const setPrice = (roomTypeId: string, date: string, price: string) =>
+    t.rpc(k.gm.cookie, 'rates/setDates', {
+      ratePlanId: k.bar.id,
+      batchId: newId(),
+      roomTypeIds: [roomTypeId],
+      from: date,
+      to: date,
+      prices: [{ roomTypeId, price }],
+    })
+
+  it('sends a sold room at once while a refused price waits for its retry', async () => {
+    const refusing = new (class extends DemoChannelsProvider {
+      override async pushAri(...args: Parameters<DemoChannelsProvider['pushAri']>) {
+        if (args[1].rates.length > 0) throw new ChannelProviderRejected('Refused a price')
+        return t.demoChannels.pushAri(...args)
+      }
+    })()
+    const refused = { ...deps, channels: { ...t.channels, demo: refusing } }
+    await setPrice(k.types.dlk.id, addDays(DAY, 140), '171000')
+    const start = new Date(Date.now() + 4 * MINUTE)
+    expect(await pushHotel(refused, k.vi.id, start)).toBe('failed')
     await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(addDays(DAY, 141)))
-    // The retry is a minute away: the new change waits, and the tick leaves the hotel alone.
+    await setPrice(k.types.dlk.id, addDays(DAY, 142), '172000')
+    // The retry is a minute away: the sold room goes now, the new price waits for the retry.
     const soon = new Date(start.getTime() + 10_000)
-    expect(await pushHotel(deps, k.vi.id, soon)).toBe('idle')
-    expect(await pending()).toHaveLength(1)
+    expect(await hotelsToPush(deps, soon)).toContain(k.vi.id)
+    expect(await pushHotel(refused, k.vi.id, soon)).toBe('sent')
+    expect(available(k.types.exk.id, addDays(DAY, 141))).toBe(2)
+    expect((await pending()).every((change) => change.kind === 'rates')).toBe(true)
     expect(await hotelsToPush(deps, soon)).not.toContain(k.vi.id)
+    // Still failing on the calendar: the price hasn't gone.
+    expect((await status(k.gm.cookie)).data.state).toBe('failing')
     const due = new Date(start.getTime() + 2 * MINUTE)
     expect(await hotelsToPush(deps, due)).toContain(k.vi.id)
     expect(await pushHotel(deps, k.vi.id, due)).toBe('sent')
     expect(await pending()).toEqual([])
-    expect(available(k.types.exk.id, addDays(DAY, 141))).toBe(2)
+    expect(rateOf(k.types.dlk.id, k.bar.id, addDays(DAY, 142))).toBeDefined()
+  })
+
+  it("doesn't count sold rooms sent ahead of a retry towards the alert", async () => {
+    const attempts = async () => {
+      const [row] = await t.db
+        .select({ n: channelConnections.failedAttempts })
+        .from(channelConnections)
+        .where(eq(channelConnections.propertyId, k.vi.id))
+      return row?.n
+    }
+    t.channels.demo.failNextPush(demoId())
+    await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(addDays(DAY, 144)))
+    const start = new Date()
+    expect(await pushHotel(deps, k.vi.id, start)).toBe('failed')
+    expect(await attempts()).toBe(1)
+    t.channels.demo.failNextPush(demoId())
+    await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(addDays(DAY, 145)))
+    expect(await pushHotel(deps, k.vi.id, new Date(start.getTime() + 5_000))).toBe('failed')
+    expect(await attempts()).toBe(1)
+    // Both retry together, on the first one's schedule: one more failure, counted once.
+    t.channels.demo.failNextPush(demoId())
+    expect(await pushHotel(deps, k.vi.id, new Date(start.getTime() + MINUTE))).toBe('failed')
+    expect(await attempts()).toBe(2)
+    expect(await pushHotel(deps, k.vi.id, new Date(start.getTime() + 2 * MINUTE))).toBe('idle')
+    expect(await pushHotel(deps, k.vi.id, new Date(start.getTime() + 7 * MINUTE))).toBe('sent')
+    expect(await attempts()).toBe(0)
+  })
+
+  it('sends rooms sold in a failed push with the next room change, before their retry', async () => {
+    t.channels.demo.failNextPush(demoId())
+    await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(addDays(DAY, 152)))
+    const start = new Date()
+    expect(await pushHotel(deps, k.vi.id, start)).toBe('failed')
+    await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(addDays(DAY, 154)))
+    expect(await pushHotel(deps, k.vi.id, new Date(start.getTime() + 5_000))).toBe('sent')
+    expect(available(k.types.exk.id, addDays(DAY, 152))).toBe(2)
+    expect(available(k.types.exk.id, addDays(DAY, 154))).toBe(2)
+    // Nothing is left to retry.
+    expect((await status(k.gm.cookie)).data.state).toBe('up_to_date')
+  })
+
+  it('groups prices set one after the other into one push, a sold room not waiting for them', async () => {
+    const date = addDays(DAY, 146)
+    await setPrice(k.types.dlk.id, date, '173000')
+    await setPrice(k.types.exk.id, addDays(date, 1), '274000')
+    await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(date))
+    const asked: number[] = []
+    const followUp = async (_hotel: string, seconds: number) => {
+      asked.push(seconds)
+    }
+    const before = t.demoChannels.pushesFor(demoId()).length
+    expect(await runPushJob(deps, k.vi.id, followUp)).toBe('sent')
+    const [sold] = t.demoChannels.pushesFor(demoId()).slice(-1)
+    expect(sold?.batch.availability).toHaveLength(1)
+    expect(sold?.batch.rates).toEqual([])
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toBeGreaterThan(CHANNEL_DEBOUNCE_SECONDS)
+    expect(asked[0]).toBeLessThanOrEqual(CHANNEL_RATES_QUIET_SECONDS)
+    // Nothing else to send yet: the job asks to be woken when the prices are due.
+    expect(await runPushJob(deps, k.vi.id, followUp)).toBe('idle')
+    expect(asked).toHaveLength(2)
+    const later = new Date(Date.now() + (CHANNEL_RATES_QUIET_SECONDS + 1) * 1000)
+    expect(await runPushJob(deps, k.vi.id, followUp, later)).toBe('sent')
+    expect(asked).toHaveLength(2)
+    const pushes = t.demoChannels.pushesFor(demoId())
+    expect(pushes).toHaveLength(before + 2)
+    const nights = new Set(pushes.at(-1)?.batch.rates.map((rate) => rate.date))
+    expect(nights).toEqual(new Set([date, addDays(date, 1)]))
+  })
+
+  it("keeps the provider's task ids on the push", async () => {
+    const tasks = new (class extends DemoChannelsProvider {
+      override async pushAri(): Promise<PushResult> {
+        return { values: 1, taskIds: ['task-one'] }
+      }
+    })()
+    await bookStay(t, k.frontDesk.cookie, k.vi.id, exkRoom(addDays(DAY, 148)))
+    expect(await pushHotel({ ...deps, channels: { ...t.channels, demo: tasks } }, k.vi.id)).toBe(
+      'sent',
+    )
+    const shown = await log(k.gm.cookie, { status: 'sent' })
+    expect(shown.data.items[0]?.providerTaskIds).toEqual(['task-one'])
   })
 
   it('answers busy while another worker holds the hotel, and takes over a stale claim', async () => {
@@ -651,7 +757,7 @@ describe.skipIf(!url)('channels', { timeout: 120_000 }, () => {
 
   it('logs our own failures in plain words, never the error text', async () => {
     const broken = new (class extends DemoChannelsProvider {
-      override async pushAri(): Promise<{ values: number }> {
+      override async pushAri(): Promise<PushResult> {
         throw new Error('connection to 10.0.0.5 refused: internal detail')
       }
     })()

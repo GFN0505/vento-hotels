@@ -5,6 +5,7 @@ User-visible changes, newest first, written for customers. Format: [Keep a Chang
 ## [Unreleased]
 ### Changed
 - **Reservations show when each booking was made.** A new **Booked** column gives the date and time, and **All** now opens on the newest booking. Press **Booked** or **Stay** to change the order. **Upcoming** still opens on the next arrivals.
+- **A room sold at the desk closes on your booking channels even when a price is stuck.** If a channel refused a price, later room changes waited up to an hour for the next try; now they go at once. Prices and restrictions go together about a minute after your last edit, and **Full resync** covers 500 days instead of 365. The sync log keeps Channex's reference for each push, for when you ask its support.
 - **When the owner confirms a guest's transfer, it's confirmed everywhere.** The reservation no longer says "not confirmed in the bank yet" after the owner pressed **Confirm payment**, and check-in and check-out don't wait for anyone else. It's listed on the owner's daily report. For everyone else, a second person or the bank statement still confirms the money.
 - **Every guest message starts on for a new hotel.** Pre-arrival and review request no longer wait to be switched on; turn any message off on **Guests & sales › Messages › Templates**. Connecting WhatsApp no longer switches the messages off.
 

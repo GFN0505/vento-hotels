@@ -16,7 +16,7 @@ Hotels sell most rooms through Booking.com, Expedia and Airbnb, and today someon
 - **Vento team**, once per pilot: creates the hotel's property in Channex and gives the GM its id (or uses the mock for demos).
 
 ## Success looks like
-- A booking, cancellation, modification, out-of-order, rate or restriction change is pushed within 60 seconds of commit (debounce + one push), measured in the sync log.
+- A booking, cancellation, modification or out-of-order change is pushed within 60 seconds of commit (debounce + one push), and a rate or restriction change within 60 seconds of the last one in a run of edits (4 minutes at most from the first), measured in the sync log.
 - Zero pushes of an unmapped room type or plan, and zero pushes of availability above the tape chart's Available figure.
 - A failed push is visible on the Rate calendar within one minute and retried without anyone asking.
 
@@ -25,18 +25,19 @@ Hotels sell most rooms through Booking.com, Expedia and Airbnb, and today someon
 2. **Mapping:** a table per channel: each room type × each active rate plan (not corporate-only) with a switch and, for Channex, the provider room type and rate plan picked from the lists the provider returns (the mock fills them in). **Save mapping** queues a full resync of the hotel. 1 click per row + Save.
 3. From then on every change is pushed: the Rate calendar shows "Channels up to date · 2 min ago" or, in red, "Channels: last push failed 14:32 · retrying at 14:37" with **Open sync log**.
 4. **Sync log** (same page, a tab): each push with when, kind (Change / Full resync), what (room types, dates, availability · rates · restrictions), result (Sent, Failed with the provider's message, Retrying) and attempts. Filters: result, date.
-5. **Full resync** (button on the page, confirm "Send 365 days of availability, rates and restrictions to every mapped channel?") queues one.
+5. **Full resync** (button on the page, confirm "Send 500 days of availability, rates and restrictions to every mapped channel?") queues one.
 6. **Disconnect** (with a reason) stops pushes; mapping is kept for a reconnect.
 
 ## Acceptance criteria
 
 ### Main path
 - Given a connected hotel, when a transaction changes availability (book, modify, cancel, no-show release, check-out early, out-of-order / back in service), rates (plan prices, date prices, derived plans through their parent) or restrictions (`closed`, `closed_to_arrival`, `min_stay`), then that transaction writes an `ari_change` row (hotel, room type or null for all, rate plan or null, date range, kind) — never from outside a committed transaction. Unconnected hotels write nothing.
-- A pg-boss job per hotel runs at most once per 5 seconds (debounce with a singleton key), takes every pending change, coalesces date ranges per room type and kind, **reads current values after commit** from the same `room_type_inventory` rows and the rate calendar the booking site uses, and pushes one batch through `ChannelProvider.pushAri`, respecting the provider's batch size and rate limit.
+- A pg-boss job per hotel runs at most once per 5 seconds (debounce with a singleton key), takes every pending change, coalesces date ranges per room type and kind, **reads current values after commit** from the same `room_type_inventory` rows and the rate calendar the booking site uses, and pushes one batch through `ChannelProvider.pushAri`, respecting the provider's batch size and rate limit. Availability goes on the next run. Rates and restrictions are held until nobody has changed one for 45 seconds, 3 minutes at most, so edits to several plans go as one call (Channex's certification asks for it); a full resync or a retry takes them along at once.
 - Availability pushed = the tape chart's Available figure per type and night (never adds the overbooking limit), floored at 0. Rates = the all-in price per night for the mapped plan and room type at the plan's base occupancy, NGN, as the booking site shows it. Restrictions = `closed` → stop sell, `closed_to_arrival`, `min_stay` (arrival-based); nothing else.
 - Only mapped and active (room type, rate plan, channel) rows are pushed; an archived room type or plan stops being pushed and its mapping shows "Archived · not sent".
-- Given a push fails (network, 5xx, 429, provider validation), then the log row is Failed with the provider's message and the job retries at 1, 5, 15 and 60 minutes, then hourly for 24 hours, each retry re-reading current values; a later successful push of the same ranges marks the earlier failures "Covered by a later push". After 3 failed attempts the GM and revenue roles get an in-app notification "Channels aren't updating at Kora Victoria Island".
-- Full resync sends 365 days (configuration) from the business date for every mapped row; it runs after Save mapping, on the button, and after Connect.
+- Given a push fails (network, 5xx, 429, provider validation), then the log row is Failed with the provider's message and the job retries at 1, 5, 15 and 60 minutes, then hourly for 24 hours, each retry re-reading current values. While a retry waits, new rates and restrictions wait with it but availability goes ahead on its own (not counted towards the alert), and one refused value never stops the rest of a push; a later successful push of the same ranges marks the earlier failures "Covered by a later push". After 3 failed attempts the GM and revenue roles get an in-app notification "Channels aren't updating at Kora Victoria Island".
+- The provider's reference for each accepted call (Channex's task ids) is kept on the push and shown in the sync log under **Channex reference**.
+- Full resync sends 500 days (configuration), one call for availability and one for rates and restrictions, from the business date for every mapped row; it runs after Save mapping, on the button, and after Connect.
 - The `mock` provider records every push in memory (and in the log) and can be told to fail the next push (tests and demo).
 
 ### Organization isolation

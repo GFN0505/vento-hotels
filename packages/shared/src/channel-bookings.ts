@@ -54,8 +54,9 @@ export const CHANNEL_PAID_BY_LABELS: Record<ChannelPaidBy, string> = {
   hotel: 'Pay at hotel',
 }
 
-// A modification waits this long for its booking before it needs a look.
-export const CHANNEL_WAIT_MINUTES = 60
+// A modification waits this long for its booking before it needs a look. Under Channex's 30 minutes,
+// after which it emails the hotel about a revision nobody acknowledged.
+export const CHANNEL_WAIT_MINUTES = 20
 // channels.ingest's own retries when our side failed (not the payload): 1, 5 and 15 minutes.
 export const CHANNEL_INGEST_RETRY_MINUTES = [1, 5, 15] as const
 

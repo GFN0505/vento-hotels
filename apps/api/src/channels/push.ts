@@ -6,6 +6,9 @@
 // later push"), or Retrying at 1, 5, 15 and 60 minutes then hourly for 24 hours (then Failed). After
 // CHANNEL_ALERT_AFTER failed attempts in a row the GM and revenue managers are told, once, until a
 // push succeeds. No provider call happens inside a transaction.
+// Availability never waits: rate and restriction changes are held a little to go together
+// (ratesWaitSeconds), and while a failed push waits for its retry only availability goes ahead, so
+// a refused price can't leave a sold room on sale.
 import {
   addDays,
   CHANNEL_ALERT_AFTER,
@@ -13,6 +16,7 @@ import {
   CHANNEL_WINDOW_DAYS,
   calendarDateIn,
   nextRetryAt,
+  ratesWaitSeconds,
 } from '@vento/shared'
 import { and, asc, eq, gt, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm'
 import {
@@ -144,6 +148,20 @@ type Claim = {
   ranges: PushRange[]
   window: { from: string; to: string }
   today: string
+  // Sent ahead of a waiting retry: when that retry goes. A failure here joins it and doesn't count
+  // towards the alert.
+  aheadOf: Date | null
+}
+
+// Seconds until the rate and restriction changes among these may go (0: now, or there are none).
+function ratesDueIn(changes: readonly { kind: string; createdAt: Date }[], now: Date): number {
+  const times = changes
+    .filter((row) => row.kind !== 'availability')
+    .map((row) => row.createdAt.getTime())
+  if (times.length === 0) return 0
+  const first = times.reduce((a, b) => Math.min(a, b))
+  const last = times.reduce((a, b) => Math.max(a, b))
+  return ratesWaitSeconds(new Date(first), new Date(last), now)
 }
 
 async function claim(
@@ -198,10 +216,10 @@ async function claim(
     if (!hotel) return 'idle'
     const window = windowFrom(hotel.businessDate)
 
-    // In retry backoff (a push failing, its next attempt still ahead), new changes wait for that
-    // attempt: the schedule holds and the alert isn't hastened. The due retry carries them.
-    const [backingOff] = await tx
-      .select({ id: channelPushes.id })
+    // In retry backoff (a push failing, its next attempt still ahead), new rates and restrictions
+    // wait for that attempt; the due retry carries them. Availability goes ahead of it.
+    const backingOff = await tx
+      .select({ ranges: channelPushes.ranges, nextAttemptAt: channelPushes.nextAttemptAt })
       .from(channelPushes)
       .where(
         and(
@@ -211,8 +229,8 @@ async function claim(
           gt(channelPushes.nextAttemptAt, now),
         ),
       )
-      .limit(1)
-    const inBackoff = connection.failedAttempts > 0 && Boolean(backingOff)
+      .orderBy(asc(channelPushes.nextAttemptAt))
+    const inBackoff = connection.failedAttempts > 0 && backingOff.length > 0
     const open = await tx
       .select()
       .from(channelPushes)
@@ -230,8 +248,8 @@ async function claim(
       )
       .orderBy(asc(channelPushes.createdAt))
       .for('update')
-    if (inBackoff && open.length === 0) return 'idle'
-    const pending = await tx
+    const ahead = inBackoff && open.length === 0
+    const waiting = await tx
       .select()
       .from(ariChanges)
       .where(
@@ -255,7 +273,10 @@ async function claim(
         ),
       )
       .limit(1)
-    if (pending.length === 0 && open.length === 0 && !closing) return 'idle'
+    // Anything else going to the provider now takes the waiting rates along.
+    const holdRates = ahead || (open.length === 0 && !closing && ratesDueIn(waiting, now) > 0)
+    const pending = holdRates ? waiting.filter((row) => row.kind === 'availability') : waiting
+    if (pending.length === 0 && open.length === 0 && (ahead || !closing)) return 'idle'
 
     const resyncs = open.filter((row) => row.status === 'queued' && row.kind === 'full_resync')
     const others = open.filter((row) => !resyncs.includes(row))
@@ -326,6 +347,10 @@ async function claim(
     const ranges = coalesce([
       ...(resync ? everything(window) : changeRanges),
       ...others.flatMap((row) => row.ranges),
+      // Rooms sold in a push that failed go with this one, not only at their own retry.
+      ...(ahead
+        ? backingOff.flatMap((row) => row.ranges.filter((range) => range.kind === 'availability'))
+        : []),
     ])
     await tx
       .update(channelPushes)
@@ -343,6 +368,7 @@ async function claim(
       ranges,
       window,
       today: calendarDateIn(hotel.timeZone, now),
+      aheadOf: ahead ? (backingOff[0]?.nextAttemptAt ?? null) : null,
     }
   })
 }
@@ -350,7 +376,7 @@ async function claim(
 async function recordSuccess(
   deps: ChannelDeps,
   work: Claim,
-  sent: { values: number; closedMappingIds: string[] },
+  sent: { values: number; taskIds: string[]; closedMappingIds: string[] },
   now: Date,
 ) {
   const { connection } = work
@@ -385,6 +411,7 @@ async function recordSuccess(
         nextAttemptAt: null,
         finishedAt: now,
         valuesSent: values,
+        providerTaskIds: sent.taskIds,
         updatedAt: now,
       })
       .where(inArray(channelPushes.id, work.pushIds))
@@ -453,11 +480,13 @@ async function recordFailure(deps: ChannelDeps, work: Claim, message: string, no
       .from(channelPushes)
       .where(inArray(channelPushes.id, work.pushIds))
     let firstFailed = now
+    // Pushes that failed together retry together, on the longest-failing one's schedule.
+    const tries = rows.reduce((most, row) => Math.max(most, row.attempts + 1), 1)
     for (const row of rows) {
       const attempts = row.attempts + 1
       const first = row.firstFailedAt ?? now
       if (first < firstFailed) firstFailed = first
-      const next = nextRetryAt(attempts, first, now)
+      const next = work.aheadOf ?? nextRetryAt(tries, first, now)
       await tx
         .update(channelPushes)
         .set({
@@ -471,8 +500,8 @@ async function recordFailure(deps: ChannelDeps, work: Claim, message: string, no
         })
         .where(eq(channelPushes.id, row.id))
     }
-    const failedAttempts = (locked?.failedAttempts ?? 0) + 1
-    const alert = failedAttempts >= CHANNEL_ALERT_AFTER && !locked?.alertedAt
+    const failedAttempts = locked.failedAttempts + (work.aheadOf ? 0 : 1)
+    const alert = failedAttempts >= CHANNEL_ALERT_AFTER && !locked.alertedAt
     await tx
       .update(channelConnections)
       .set({
@@ -510,6 +539,7 @@ export async function pushHotel(
       accessMode: 'read only',
     })
     let sent = 0
+    let taskIds: string[] = []
     if (values.availability.length + values.rates.length > 0) {
       const provider = providerOf(deps.channels, connection.provider)
       const apiKey = connection.apiKeySealed ? openSecret(connection.apiKeySealed) : ''
@@ -519,11 +549,12 @@ export async function pushHotel(
         () => heartbeat(deps, work),
       )
       sent = result.values
+      taskIds = result.taskIds
     }
     await recordSuccess(
       deps,
       work,
-      { values: sent, closedMappingIds: values.closedMappingIds },
+      { values: sent, taskIds, closedMappingIds: values.closedMappingIds },
       new Date(Math.max(now.getTime(), Date.now())),
     )
     return 'sent'
@@ -550,10 +581,15 @@ async function heartbeat(deps: ChannelDeps, work: Claim) {
   work.claimedAt = at
 }
 
-// Whether the hotel has changes no push has taken yet (the job queues itself again).
-export async function hasPending(deps: Pick<ChannelDeps, 'db'>, propertyId: string) {
-  const [row] = await deps.db
-    .select({ id: ariChanges.id })
+// The changes no push has taken yet: whether any is availability, and the seconds until the rates
+// and restrictions among them may go (null: none waiting). The job queues itself again from this.
+export async function waitingChanges(
+  deps: Pick<ChannelDeps, 'db'>,
+  propertyId: string,
+  now: Date,
+): Promise<{ availability: boolean; ratesIn: number | null }> {
+  const rows = await deps.db
+    .select({ kind: ariChanges.kind, createdAt: ariChanges.createdAt })
     .from(ariChanges)
     .innerJoin(
       channelConnections,
@@ -563,13 +599,16 @@ export async function hasPending(deps: Pick<ChannelDeps, 'db'>, propertyId: stri
       ),
     )
     .where(and(eq(ariChanges.propertyId, propertyId), isNull(ariChanges.pushId)))
-    .limit(1)
-  return Boolean(row)
+  return {
+    availability: rows.some((row) => row.kind === 'availability'),
+    ratesIn: rows.some((row) => row.kind !== 'availability') ? ratesDueIn(rows, now) : null,
+  }
 }
 
 // The minute tick: hotels with changes waiting (a NOTIFY missed while the worker was down), a full
 // resync asked for, or a failed push due again.
-// Hotels in retry backoff are left to their due retry; organization and hotel go together.
+// Hotels in retry backoff are left to their due retry, unless availability is waiting;
+// organization and hotel go together.
 export async function hotelsToPush(deps: Pick<ChannelDeps, 'db'>, now: Date = new Date()) {
   const at = now.toISOString()
   const stale = new Date(now.getTime() - STALE_CLAIM_MS).toISOString()
@@ -580,10 +619,10 @@ export async function hotelsToPush(deps: Pick<ChannelDeps, 'db'>, now: Date = ne
         select 1 from ${ariChanges} a
         where a.organization_id = c.organization_id and a.property_id = c.property_id
           and a.push_id is null
-          and not (c.failed_attempts > 0 and exists (
+          and (a.kind = 'availability' or not (c.failed_attempts > 0 and exists (
             select 1 from ${channelPushes} r
             where r.organization_id = c.organization_id and r.property_id = c.property_id
-              and r.status = 'retrying' and r.next_attempt_at > ${at}::timestamptz)))
+              and r.status = 'retrying' and r.next_attempt_at > ${at}::timestamptz))))
       or exists (
         select 1 from ${channelMappings} m
         where m.organization_id = c.organization_id and m.property_id = c.property_id

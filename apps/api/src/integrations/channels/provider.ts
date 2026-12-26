@@ -38,6 +38,8 @@ export type AriBatch = {
   today: string
 }
 
+export type PushResult = { values: number; taskIds: string[] }
+
 // The provider refused the call for a reason a person can act on (wrong key or property, a value it
 // won't take): its message, in its words. Not retried at Connect; a push retries anyway, since the
 // values are read again each time.
@@ -130,13 +132,15 @@ export interface ChannelProvider {
   listChannels(credentials: ChannelCredentials): Promise<ProviderChannel[]>
   // The provider's room types and rate plans, to map ours to.
   listProviderRooms(credentials: ChannelCredentials): Promise<ProviderRoomsList>
-  // Sends one batch, split by the provider's own size and rate limits. Returns how many values went.
+  // Sends one batch, split by the provider's own size and rate limits. Returns how many values went
+  // and the provider's reference for each call. A refused value doesn't hold back the rest: every
+  // call is made, then the first refusal is thrown.
   // `heartbeat` is called before each call to the provider, so a long resync keeps its claim.
   pushAri(
     credentials: ChannelCredentials,
     batch: AriBatch,
     heartbeat?: () => Promise<void>,
-  ): Promise<{ values: number }>
+  ): Promise<PushResult>
   // Booking revisions not yet acknowledged, oldest first (card data removed).
   fetchRevisions(credentials: ChannelCredentials): Promise<FetchedRevision[]>
   // Tells the provider a revision is stored and worked: it stops sending it.

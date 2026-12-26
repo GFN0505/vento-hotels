@@ -11,6 +11,7 @@ Everything about Vento Hotels that isn't code lives in `docs/`. If you're new, r
 | [specs/](specs/README.md) | One spec per feature, per stage: problem, flow, acceptance criteria | product-manager | Before building any feature |
 | [ops/](ops/deploy.md) | The runbook: how the servers are set up, how releases reach them, everyday operations, backups and restores (night audit and job failure steps join it when those jobs ship) | devops | Anything about servers, deploys or backups changes |
 | [ops/stage-4-go-live.md](ops/stage-4-go-live.md) | How Stage 4 (booking site, messages, channels, inbox, assistant, profiles, travel agents) works for hotels, and what Vento and each hotel must do at go-live | devops, product-manager | A Stage 4 provider, setting or go-live step changes |
+| [ops/channex-certification.md](ops/channex-certification.md) | How to certify Vento with Channex: what to ask, the test set-up, what to do in Vento for each test | distribution, devops | Channex's tests or what Vento sends change |
 | [research/](research/role-homes.md) | Research that feeds later work, e.g. what each role's Home should show at a glance | product-manager, ui-designer | Before a large UX build; refresh when it's used |
 | [decisions/](decisions/README.md) | Why the big choices were made | architect proposes, implementer commits | A hard-to-reverse or cross-module choice |
 | [design/export/](design/export/README.md) | The approved designs from Claude Design: source of truth for the UI | (exported, never hand-edited) | A new design round is exported |
