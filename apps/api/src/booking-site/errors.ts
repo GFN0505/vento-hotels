@@ -5,11 +5,19 @@ import { SITE_OFF } from '@vento/shared'
 export class SiteProblem extends Error {
   readonly status: 400 | 404 | 409 | 429 | 503
   readonly code: string
+  // Sent to the page beside the message: only what this guest may see.
+  readonly extra: Record<string, unknown>
 
-  constructor(status: 400 | 404 | 409 | 429 | 503, code: string, message: string) {
+  constructor(
+    status: 400 | 404 | 409 | 429 | 503,
+    code: string,
+    message: string,
+    extra: Record<string, unknown> = {},
+  ) {
     super(message)
     this.status = status
     this.code = code
+    this.extra = extra
   }
 }
 

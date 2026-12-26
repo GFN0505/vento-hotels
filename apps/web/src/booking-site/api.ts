@@ -10,7 +10,12 @@ declare global {
 
 export const root = document.getElementById('book') as HTMLElement
 
-export type Problem = { message: string; code?: string }
+export type Problem = {
+  message: string
+  code?: string
+  // ALREADY_BOOKED: the booking this browser made for the same nights.
+  booking?: { number: string; manageToken: string }
+}
 export class Offline extends Error {}
 
 export async function json<T>(response: Response | null): Promise<T> {
@@ -101,6 +106,18 @@ export async function copy(button: HTMLElement, value: string) {
   window.setTimeout(() => {
     button.textContent = words
   }, 2000)
+}
+
+// The bookings made in this browser, by their links, so a repeat can open the first one.
+export function mine(add: string[] = []): string[] {
+  try {
+    const all = [...add, ...JSON.parse(localStorage.bookings ?? '[]')].slice(0, 10)
+    localStorage.bookings = JSON.stringify(all)
+    return all
+  } catch {
+    // Storage can be blocked: the repeat is still caught, only without its link.
+    return add
+  }
 }
 
 // A UUID v7 (time-ordered), as the server's idempotency keys are.

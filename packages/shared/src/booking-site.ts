@@ -502,6 +502,10 @@ export const siteConfirmInputSchema = z.object({
   // reservation's source, and its reference puts "Booked VI-…" in that chat.
   channel: z.enum(['whatsapp', 'instagram']).optional().catch(undefined),
   chat: z.string().regex(SITE_CHAT_REF).optional().catch(undefined),
+  // The guest was told they already have a booking for these nights and wants another room.
+  another: z.boolean().optional(),
+  // The manage tokens of bookings this browser made: only these may be named back to it.
+  mine: z.array(z.string().max(40)).max(10).optional().catch(undefined),
 })
 export type SiteConfirmInput = z.input<typeof siteConfirmInputSchema>
 
@@ -575,6 +579,11 @@ export type SiteConfirmed = z.infer<typeof siteConfirmedSchema>
 
 export const SITE_OFF = "This hotel isn't taking online bookings right now."
 export const SITE_SOLD_OUT = 'Someone just booked the last room. Pick another room or other dates.'
+// Refused as a duplicate (ALREADY_BOOKED): in the browser that made the booking, and in any other.
+export const SITE_ALREADY_BOOKED_HERE = (number: string) =>
+  `You already have booking ${number} for these nights.`
+export const SITE_ALREADY_BOOKED =
+  'There is already a booking with this phone or email for these nights. Check your messages for it, or call the hotel.'
 export const SITE_PRIVACY =
   'We use your details only for this booking. See how we handle your data.'
 export const SITE_PRIVACY_TEXT =

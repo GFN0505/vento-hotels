@@ -6,6 +6,7 @@ import {
   early,
   failed,
   focusOn,
+  mine,
   Offline,
   type Problem,
   REACH,
@@ -35,6 +36,7 @@ import {
   problems,
   renderDetails,
   renderOptions,
+  renderTwin,
   splitName,
   submitLabel,
 } from './details'
@@ -70,6 +72,7 @@ const shots: Record<string, number> = {}
 let picked: Picked | null = null
 let choice: Choice = 'free'
 let idempotencyKey = ''
+let sending = false
 
 // Stage 4 brick 8: the booking assistant's link says which chat it came from (kept for the whole
 // visit, so the booking counts for WhatsApp or Instagram) and may name a room and plan to open on.
@@ -371,6 +374,10 @@ const ACTIONS: Record<string, (el: HTMLElement) => void> = {
     if (type && plan) goDetails({ type, plan })
   },
   back: () => history.back(),
+  another: (el) => {
+    const form = el.closest('form')
+    if (form) void confirm(form, true)
+  },
 }
 
 function goDetails(next: Picked, replace = false) {
@@ -427,7 +434,9 @@ function check(form: HTMLFormElement, focus: boolean): boolean {
   return !first
 }
 
-async function confirm(form: HTMLFormElement) {
+async function confirm(form: HTMLFormElement, another = false) {
+  // Enter pressed twice, or a tap while the first is on its way: one booking.
+  if (sending) return
   if (!picked || !check(form, true)) {
     // From here on each message clears as soon as it's fixed.
     form.dataset.tried = '1'
@@ -437,11 +446,12 @@ async function confirm(form: HTMLFormElement) {
   const text = (key: string) => String(values.get(key) ?? '').trim()
   const button = form.querySelector<HTMLButtonElement>('[data-submit]')
   const words = button?.textContent ?? ''
-  const say = (message: string) => {
+  const say = (message: string, html = esc(message)) => {
     const place = root.querySelector('#confirm-error')
-    if (place) place.textContent = message
+    if (place) place.innerHTML = html
   }
   say('')
+  sending = true
   if (button) {
     button.disabled = true
     button.textContent = 'One moment…'
@@ -460,7 +470,10 @@ async function confirm(form: HTMLFormElement) {
       note: text('note'),
       website: text('website'),
       ...fromChat,
+      another,
+      mine: mine(),
     })
+    mine([booking.manageToken])
     // Paid now: on to Paystack's page, which sends the guest back to the booking's own page.
     if (booking.checkoutUrl) {
       window.location.assign(booking.checkoutUrl)
@@ -483,10 +496,16 @@ async function confirm(form: HTMLFormElement) {
     }
     // Same key on the next try: if it did book, the same booking comes back.
     say(problem instanceof Offline ? REACH : message)
+    if (code === 'ALREADY_BOOKED') {
+      say('', renderTwin(problem as Problem))
+      scrollToPart('confirm-error', '')
+    }
     if (button) {
       button.disabled = false
       button.textContent = words
     }
+  } finally {
+    sending = false
   }
 }
 

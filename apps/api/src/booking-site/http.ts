@@ -72,7 +72,7 @@ export async function answer(work: () => Promise<unknown>): Promise<Response> {
   } catch (error) {
     if (error instanceof SiteProblem) {
       return Response.json(
-        { message: error.message, code: error.code },
+        { message: error.message, code: error.code, ...error.extra },
         { status: error.status, headers: QUIET },
       )
     }

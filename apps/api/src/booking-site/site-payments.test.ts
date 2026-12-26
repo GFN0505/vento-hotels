@@ -78,6 +78,8 @@ describe.skipIf(!url)('paying on the booking site', { timeout: 120_000 }, () => 
   const confirm = (input: Record<string, unknown> = {}) =>
     post<SiteConfirmed>(`/api/book/${slug}/confirm`, {
       idempotencyKey: newId(),
+      // These tests' guests book again on purpose.
+      another: true,
       roomTypeId: k.types.dlk.id,
       ratePlanId: k.bar.id,
       arrival: day(20),

@@ -75,6 +75,8 @@ describe.skipIf(!url)('booking rules', { timeout: 180_000 }, () => {
     night += 3
     return call<SiteConfirmed>(`/api/book/${slug}/confirm`, {
       idempotencyKey: newId(),
+      // These tests' guests book again on purpose.
+      another: true,
       roomTypeId: k.types.dlk.id,
       ratePlanId: k.bar.id,
       arrival,

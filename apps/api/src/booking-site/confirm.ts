@@ -42,6 +42,7 @@ import {
 } from './pay.ts'
 import { FREE_POLICY, freeAllowed, freeHoldEnd, guaranteePolicy } from './reserve.ts'
 import { requireSiteDates } from './rooms.ts'
+import { refuseTwin } from './twins.ts'
 
 export const newManageToken = () => randomBytes(12).toString('base64url')
 
@@ -122,7 +123,13 @@ export async function bookOnSiteInTx(
   loaded: LoadedSite,
   input: Confirm,
   address: string,
-  options: Pick<BookOptions, 'bookedAt' | 'bookedOnBusinessDate'> = {},
+  {
+    askTwins,
+    ...options
+  }: Pick<BookOptions, 'bookedAt' | 'bookedOnBusinessDate'> & {
+    // Ask before booking a guest twice for the same nights (every guest's own Confirm).
+    askTwins?: boolean
+  } = {},
   // Stage 4 brick 2: what the site asks to pay now (none: pay at the hotel).
   pay: PaySetup = PAY_AT_HOTEL,
 ): Promise<string> {
@@ -144,6 +151,13 @@ export async function bookOnSiteInTx(
       ),
     )
   if (replayed) return replayed.id
+  if (askTwins) {
+    await refuseTwin(
+      tx,
+      { organizationId: access.organizationId, propertyId: loaded.hotel.id },
+      input,
+    )
+  }
   const guest = await guestChoice(tx, access.organizationId, input)
   // Stage 4 brick 8: a booking from the assistant's link counts for the chat's channel, found by
   // the chat's reference at this hotel only. The link's `channel` is never trusted on its own: a
@@ -349,7 +363,7 @@ export async function confirmSiteBooking(
   let reservationId: string
   try {
     reservationId = await db.transaction((tx) =>
-      bookOnSiteInTx(tx, loaded, input, address, {}, pay),
+      bookOnSiteInTx(tx, loaded, input, address, { askTwins: true }, pay),
     )
   } catch (error) {
     // Twins on two API processes: the second finds the first's booking by its key.
