@@ -1,12 +1,14 @@
 // Leave entitlements (spec: stage-5-leave.md, rule "Entitlements"): the hotel's company's days a year
 // per paid leave type. Everyone who reads leave sees them; HR and the GM (`leave.approve`) change
 // them, never below the law's minimums (a dated rule on Settings › Payroll, To verify until checked).
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LEAVE_TYPE_LABELS, type PaidLeaveType, saveLeaveEntitlementsSchema } from '@vento/shared'
 import { Info } from 'lucide-react'
 import { type FormEvent, useEffect, useId, useState } from 'react'
 import { toast } from 'sonner'
 import { LoadError, RowsSkeleton } from '@/components/settings/load-states'
+import { PageLink } from '@/components/shell/page-link'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
@@ -110,8 +112,9 @@ export function EntitlementsDialog({
             <span>
               Unpaid leave has no entitlement: its days come off pay.{' '}
               {data.types[0]?.minimumVerified
-                ? 'The minimums were checked on Settings › Payroll.'
-                : 'The minimums are To verify on Settings › Payroll.'}
+                ? 'The minimums were checked on '
+                : 'The minimums are To verify on '}
+              <PageLink page="payroll" newTab />.
               {data.minimumSource ? ` Source: ${data.minimumSource}.` : ''}
             </span>
           </p>

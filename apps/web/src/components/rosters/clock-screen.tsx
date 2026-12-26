@@ -6,6 +6,7 @@
 // one clock time (offline-pin.ts) and keeps it in its own outbox (clock-queue.ts) until the
 // connection is back; Vento marks it Offline (decision 0042).
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import {
   CLOCK_SAVED_OFFLINE,
   type ClockKind,
@@ -94,10 +95,21 @@ function NotAClock({ screen }: { screen: Exclude<ClockScreenData, Ready> }) {
               "This browser isn't a hotel device",
               'A manager registers it in Settings › Devices, then staff clock in here.',
             ]
-  return <Notice title={title} text={text} />
+  const register = screen.status !== 'off' && screen.status !== 'kitchen_display'
+  return <Notice title={title} text={text} register={register} />
 }
 
-function Notice({ title, text, retry }: { title: string; text: string; retry?: () => void }) {
+function Notice({
+  title,
+  text,
+  retry,
+  register,
+}: {
+  title: string
+  text: string
+  retry?: () => void
+  register?: boolean
+}) {
   return (
     <main className="rs-clock">
       <div className="rs-centre">
@@ -105,6 +117,14 @@ function Notice({ title, text, retry }: { title: string; text: string; retry?: (
         <h1>{title}</h1>
         <p className="rs-muted">{text}</p>
         {retry ? <Button onClick={retry}>Try again</Button> : null}
+        {register ? (
+          <Link
+            to="/settings/devices"
+            className="inline-flex min-h-11 items-center font-medium underline underline-offset-2"
+          >
+            Open Settings › Devices
+          </Link>
+        ) : null}
       </div>
     </main>
   )

@@ -2,12 +2,14 @@
 // only key. JSON in and out, never indexed, never cached except the photos (their names are random
 // and never reused, so they're kept a year). Limited per network address as Caddy reports it.
 
-import { SITE_PHOTO_MAX_BYTES, SITE_PHOTO_NAME, TRANSFER_HOLD_RULES } from '@vento/shared'
+import { ORPCError } from '@orpc/server'
+import { SITE_OFF, SITE_PHOTO_MAX_BYTES, SITE_PHOTO_NAME, TRANSFER_HOLD_RULES } from '@vento/shared'
 import { eq } from 'drizzle-orm'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type { Database } from '../db/client.ts'
 import { bookingSitePhotos } from '../db/schema/booking-site.ts'
+import { taxesSetUp } from '../finance/taxes.ts'
 import { nudgeSender } from '../guest-messages/context.ts'
 import { reportError } from '../observability/errors.ts'
 import type { PaymentSettings } from '../paystack/context.ts'
@@ -17,7 +19,7 @@ import { clientAddress, type RateLimiter } from '../rate-limit.ts'
 import { loadSite, siteHotelView } from './access.ts'
 import { siteCalendar } from './calendar.ts'
 import { confirmSiteBooking, type SiteDeps } from './confirm.ts'
-import { SiteProblem, siteOff } from './errors.ts'
+import { SiteProblem, siteNotOpen, siteOff } from './errors.ts'
 import {
   cancelSiteBooking,
   checkSiteBooking,
@@ -64,7 +66,7 @@ function limited(deps: Deps, c: Context, kind: keyof typeof LIMITS): Response | 
   }
 }
 
-async function answer(work: () => Promise<unknown>): Promise<Response> {
+export async function answer(work: () => Promise<unknown>): Promise<Response> {
   try {
     return Response.json(await work(), { headers: QUIET })
   } catch (error) {
@@ -72,6 +74,14 @@ async function answer(work: () => Promise<unknown>): Promise<Response> {
       return Response.json(
         { message: error.message, code: error.code },
         { status: error.status, headers: QUIET },
+      )
+    }
+    // A hotel whose taxes aren't set up can't price a stay (owner, 26 Dec 2026): guests read that the
+    // site isn't taking bookings, as when it is off, not "something went wrong".
+    if (error instanceof ORPCError && error.data?.code === 'TAXES_NOT_SET_UP') {
+      return Response.json(
+        { message: SITE_OFF, code: 'SITE_NOT_READY' },
+        { status: 409, headers: QUIET },
       )
     }
     reportError(error, 'booking-site')
@@ -109,6 +119,12 @@ export function bookingSiteRoutes(deps: Deps) {
   const site = async (slug: string) => {
     const loaded = await loadSite(deps.db, slug, options)
     if (!loaded) throw siteOff()
+    return loaded
+  }
+  // What prices a stay: refused in plain words while the hotel's taxes aren't set up.
+  const openSite = async (slug: string) => {
+    const loaded = await site(slug)
+    if (!(await taxesSetUp(deps.db, loaded.hotel))) throw siteNotOpen()
     return loaded
   }
   app.use(
@@ -192,20 +208,26 @@ export function bookingSiteRoutes(deps: Deps) {
       answer(async () => {
         const loaded = await site(c.req.param('slug'))
         const words = await cancelRulesFor(deps.db, loaded, Boolean(siteDeps.paystack))
-        return { ...siteHotelView(loaded), cancellationText: words }
+        return {
+          ...siteHotelView(loaded),
+          cancellationText: words,
+          open: await taxesSetUp(deps.db, loaded.hotel),
+        }
       }),
   )
   app.get(
     '/:slug/calendar',
     (c) =>
       limited(deps, c, 'read') ??
-      answer(async () => siteCalendar(siteDeps, await site(c.req.param('slug')), c.req.query())),
+      answer(async () =>
+        siteCalendar(siteDeps, await openSite(c.req.param('slug')), c.req.query()),
+      ),
   )
   app.get(
     '/:slug/rooms',
     (c) =>
       limited(deps, c, 'read') ??
-      answer(async () => siteRooms(siteDeps, await site(c.req.param('slug')), c.req.query())),
+      answer(async () => siteRooms(siteDeps, await openSite(c.req.param('slug')), c.req.query())),
   )
   app.post('/:slug/confirm', async (c) => {
     const refused = limited(deps, c, 'write')
@@ -214,7 +236,7 @@ export function bookingSiteRoutes(deps: Deps) {
     return answer(async () => {
       const confirmed = await confirmSiteBooking(
         siteDeps,
-        await site(c.req.param('slug')),
+        await openSite(c.req.param('slug')),
         body,
         clientAddress(c.req.raw.headers),
       )

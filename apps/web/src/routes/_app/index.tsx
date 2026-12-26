@@ -6,6 +6,7 @@
 //   tiles, one list), lazy-loaded with its own stylesheet (spec: docs/specs/stage-5-role-homes-polish.md),
 //   then the hotel itself. Housekeeping, the room attendant and maintenance see theirs from their own
 //   screens' reads (spec: docs/specs/stage-2-housekeeping-homes.md), with what needs attention there.
+
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { calendarDateIn } from '@vento/shared'
@@ -21,6 +22,7 @@ import { QuickActions } from '@/components/home/quick-actions'
 import { roleFocus } from '@/components/home/role-focus'
 import { SetupChecklist } from '@/components/home/setup-checklist'
 import { WelcomeBanner } from '@/components/home/welcome-banner'
+import { NoHotelNote } from '@/components/shell/page-link'
 import { useProperty } from '@/components/shell/property-context'
 import { EmptyState } from '@/components/ui/empty-state'
 import { orpc } from '@/lib/api'
@@ -171,7 +173,7 @@ function Home() {
       <div className="flex flex-col gap-6">
         <WelcomeBanner date={date} title={title} subtitle={group} />
         <EmptyState icon={Building2} tone="brand">
-          You're not on a hotel yet. An owner can give you access from Settings.
+          <NoHotelNote />
         </EmptyState>
       </div>
     )

@@ -1,10 +1,12 @@
 // Rate plans and the Rate calendar are hotel pages (UX standard §8): who may read them, which hotel,
 // and "Rates are set per hotel. Pick a hotel." with All hotels chosen. Reading comes with rates.edit,
 // rooms.setup or reservation.manage (read-only for the last two; the front desk quotes by phone).
+
 import { useQuery } from '@tanstack/react-query'
 import { type Property, RATES_READERS } from '@vento/shared'
 import { Building2 } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { NoHotelNote } from '@/components/shell/page-link'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -51,7 +53,7 @@ export function RatesHotel({ title, description, calendar, children }: Props) {
       <div className="flex flex-col gap-6">
         <PageHeader title={title} />
         <EmptyState icon={Building2} tone="brand">
-          You're not on a hotel yet. An owner can give you access from Settings.
+          <NoHotelNote />
         </EmptyState>
       </div>
     )

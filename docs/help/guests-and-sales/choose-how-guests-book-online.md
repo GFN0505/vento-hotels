@@ -2,6 +2,8 @@
 
 On your booking site, guests can **Reserve free** or **Guarantee my room**. You decide what each one means. You need to edit rates and restrictions.
 
+Set up the hotel's taxes first, under **Settings › Taxes and charges**. Prices on the site include them, so **Take bookings on the site** stays locked until they're in.
+
 1. Open **Rates & channels › Booking site** and go to **Payment**.
 2. Choose **Deposit** and **First night**. This is what a guest pays to guarantee the room.
 3. Turn on **Let guests pay by bank transfer** and pick the account.

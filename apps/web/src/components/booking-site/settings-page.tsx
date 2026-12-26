@@ -2,7 +2,9 @@
 // 1): the hotel's own page where guests book direct and pay at the hotel. The switch, the link, the
 // phone numbers and cancellation words, photos and a short text per room type, and which rate plans
 // are on it. Revenue managers, GMs and owners (rates.edit), online only.
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import {
   type BookingSiteSettings,
   bookingSitePath,
@@ -19,6 +21,7 @@ import { NEEDS_CONNECTION } from '@/components/rates/format'
 import { RatesHotel } from '@/components/rates/rates-hotel'
 import { RatesSkeleton } from '@/components/rates/skeletons'
 import { RatesLoadError } from '@/components/rates/states'
+import { PageNote } from '@/components/shell/page-link'
 import { NoAccess } from '@/components/team/no-access'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -63,6 +66,36 @@ function HotelSite({ hotel }: { hotel: Property }) {
     )
   }
   return <SiteForm key={site.dataUpdatedAt} settings={site.data} />
+}
+
+// Prices on the site include taxes, so a hotel without them has nothing to show guests.
+function TaxesFirst({ settings }: { settings: BookingSiteSettings }) {
+  const me = useMe()
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center gap-3 rounded-lg border border-am-dot/30 bg-am-bg px-4 py-3 text-am"
+    >
+      <div id="site-taxes-first" className="flex min-w-0 flex-1 flex-col">
+        <span className="font-medium">Set up taxes first</span>
+        <span className="text-sm">
+          The site shows prices with taxes, and {settings.hotelName} has none set up.{' '}
+          {settings.on
+            ? 'Until then, guests are asked to contact the hotel instead.'
+            : "Once they're in, you can switch the site on."}
+          {me.can('finance.setup') ? '' : ' Ask finance or the owner to set them up.'}
+        </span>
+      </div>
+      {me.can('finance.setup') ? (
+        <Link
+          to="/settings/taxes"
+          className="inline-flex h-11 items-center rounded-sm border border-border-strong bg-surface px-3 font-medium text-text hover:bg-surface-2 lg:h-10"
+        >
+          Set up taxes
+        </Link>
+      ) : null}
+    </div>
+  )
 }
 
 type Form = {
@@ -168,7 +201,9 @@ function SiteForm({ settings }: { settings: BookingSiteSettings }) {
       <PageHeader
         title={TITLE}
         badge={
-          settings.on ? (
+          settings.on && !settings.taxesSetUp ? (
+            <StatusBadge tone="amber">Not open to guests yet</StatusBadge>
+          ) : settings.on ? (
             <StatusBadge tone="emerald">Taking bookings</StatusBadge>
           ) : (
             <StatusBadge>Off</StatusBadge>
@@ -193,13 +228,17 @@ function SiteForm({ settings }: { settings: BookingSiteSettings }) {
         }
       />
 
+      {settings.taxesSetUp ? null : <TaxesFirst settings={settings} />}
+
       <Card className="flex flex-col gap-5 p-5">
         <label htmlFor="site-on" className="flex cursor-pointer items-start gap-3">
           <Checkbox
             id="site-on"
             className="mt-1"
             checked={form.on}
-            disabled={!canWrite}
+            // Without taxes it can only be switched off.
+            disabled={!canWrite || (!settings.taxesSetUp && !form.on)}
+            aria-describedby={settings.taxesSetUp ? undefined : 'site-taxes-first'}
             onChange={(event) => set({ on: event.currentTarget.checked })}
           />
           <span className="flex flex-col">
@@ -270,7 +309,12 @@ function SiteForm({ settings }: { settings: BookingSiteSettings }) {
           <span className="num">
             Check-in from {settings.checkInTime} · check-out by {settings.checkOutTime}.
           </span>{' '}
-          Change the times in Settings › Hotels.
+          <PageNote
+            page="hotels"
+            text="Change the times in Settings › Hotels."
+            ask="Ask your GM to change the times."
+            newTab
+          />
         </p>
       </Card>
 

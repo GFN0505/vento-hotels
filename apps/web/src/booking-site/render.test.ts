@@ -3,6 +3,7 @@
 import type {
   SiteBooking,
   SiteCalendar,
+  SiteHotel,
   SitePay,
   SitePlan,
   SiteReserve,
@@ -22,7 +23,7 @@ import {
   shortBy,
 } from './calendar'
 import { offered, payFor, problems, renderOptions, splitName, submitLabel } from './details'
-import { addMonths, partyWords, rangeWords } from './html'
+import { addMonths, partyWords, rangeWords, renderNotOpen } from './html'
 import { actionOf, cheapestText, mealsIn, planOf, type RoomsView, renderRooms } from './rooms'
 
 const pay: SitePay = {
@@ -583,5 +584,33 @@ describe('while new prices load', () => {
     const html = renderRooms(view([], { rooms: null, types, loading: true }))
     expect(html).toContain('Checking…')
     expect(html).toMatch(/data-act="" disabled/)
+  })
+})
+
+describe('a site that is on before the hotel can price a night', () => {
+  const hotel: SiteHotel = {
+    name: 'Liora <Terrace>',
+    address: null,
+    phone: '+234 803 456 7890',
+    whatsapp: '+234 803 456 7890',
+    checkInTime: '14:00',
+    checkOutTime: '12:00',
+    cancellationText: '',
+    coverPhoto: null,
+    firstArrival: '2026-12-26',
+    lastArrival: '2027-12-26',
+    open: false,
+  }
+  it('gives the phone and WhatsApp', () => {
+    const html = renderNotOpen(hotel)
+    expect(html).toContain("Online booking isn't open yet")
+    expect(html).toContain('Liora &lt;Terrace&gt;')
+    expect(html).toContain('href="tel:+2348034567890"')
+    expect(html).toContain('https://wa.me/2348034567890')
+  })
+  it('says to check back when there is neither', () => {
+    const html = renderNotOpen({ ...hotel, phone: null, whatsapp: null })
+    expect(html).toContain('Check back soon.')
+    expect(html).not.toContain('href=')
   })
 })

@@ -2,6 +2,7 @@
 // of one clean, for the selected hotel. Each row saves on its own; a change applies to rooms assigned
 // from then on. Brick 3 adds each type's checklists (checklists-card.tsx), brick 8 the hotel's room
 // check times (check-times-card.tsx), brick 10 the minibar price list (minibar-prices-card.tsx).
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CREDIT_OPTIONS, type Credits, type Property, type RoomCredits } from '@vento/shared'
 import { BedDouble } from 'lucide-react'
@@ -9,6 +10,7 @@ import { useId } from 'react'
 import { toast } from 'sonner'
 import { RowsSkeleton } from '@/components/settings/load-states'
 import { useSettingsOffline } from '@/components/settings/offline-note'
+import { PageNote } from '@/components/shell/page-link'
 import { PickHotel } from '@/components/shell/pick-hotel'
 import { useProperty } from '@/components/shell/property-context'
 import { useScopedTitle } from '@/components/shell/use-scoped-title'
@@ -82,7 +84,12 @@ function HotelCredits({ hotel }: { hotel: Property }) {
           </div>
         ) : query.data.roomTypes.length === 0 ? (
           <EmptyState icon={BedDouble} tone="brand">
-            No room types at {hotel.name} yet. Rooms are set up in Rates & channels.
+            No room types at {hotel.name} yet.{' '}
+            <PageNote
+              page="rooms"
+              text="Set them up in Rates & channels › Rooms."
+              ask="Ask your GM to set up rooms."
+            />
           </EmptyState>
         ) : (
           <ul>

@@ -139,7 +139,7 @@ export const photoUrl = (name: string | null | undefined) =>
 export const photoUrls = (names: readonly string[] | undefined) =>
   (names ?? []).map((name) => `/api/book/photos/${name}`)
 
-export function siteHotelView(loaded: Pick<LoadedSite, 'site' | 'hotel'>): SiteHotel {
+export function siteHotelView(loaded: Pick<LoadedSite, 'site' | 'hotel'>): Omit<SiteHotel, 'open'> {
   const { site, hotel } = loaded
   const window = arrivalWindow(hotel)
   return {

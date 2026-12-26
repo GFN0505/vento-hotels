@@ -1,7 +1,9 @@
 // A kitchen display's stations and printing, when one is registered (Stage 3 brick 3, spec
 // docs/specs/stage-3-kitchen-display.md): the hotel's live stations, at least one.
+
 import { useQuery } from '@tanstack/react-query'
 import { useId } from 'react'
+import { PageNote } from '@/components/shell/page-link'
 import { Checkbox } from '@/components/ui/checkbox'
 import { orpc } from '@/lib/api'
 
@@ -30,7 +32,13 @@ export function DisplayFields({ propertyId, stationIds, printsTickets, error, on
           <p className="text-text-2">Loading stations…</p>
         ) : stations.length === 0 ? (
           <p className="text-text-2">
-            This hotel has no stations yet. Add them in Restaurant & bar › Outlets and tables.
+            This hotel has no stations yet.{' '}
+            <PageNote
+              page="outlets"
+              text="Add them in Restaurant & bar › Outlets and tables."
+              ask="Ask your F&B manager to add them."
+              newTab
+            />
           </p>
         ) : (
           stations.map((station) => (

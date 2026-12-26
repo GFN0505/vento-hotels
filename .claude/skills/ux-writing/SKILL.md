@@ -23,6 +23,7 @@ Clear, warm, professional. Like a capable colleague at the desk, not a robot or 
 10. **Business date, not the clock.** In staff copy, "today" means the business date; say so when it differs ("Business date is still 25 Nov 2026. Night audit hasn't run.").
 11. **Offline is normal, not an error.** "You're offline. Check-ins and charges are saved and will sync when you're back." Never "Network error".
 12. **Exceptions are facts, never accusations.** Leakage copy states what the system saw, who was on record, when and how much — and stops there. "Room 214 found vacant at 10:00; shown occupied since 23 Nov (Chiamaka)" — never "Chiamaka hid a guest", "suspicious", "fraud", "theft" or "caught". Variances are neutral: "Cash ₦4,500 short", "Cash ₦2,000 over", not "missing money". The owner draws conclusions; the product doesn't.
+13. **A note that sends someone to another page links to it.** Use `PageNote` or `PageLink` (`components/shell/page-link.tsx`), never the page's name as plain text: "Add one in [Settings › Payments]". Someone who can't make the change there reads who to ask instead. Inside a form or dialog the link opens a new tab, so nothing typed is lost.
 
 ## Patterns
 | Situation | Pattern | Example |
