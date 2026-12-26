@@ -9,6 +9,8 @@ import {
   type BookingSiteSettings,
   calendarDateIn,
   newId,
+  SITE_ALREADY_BOOKED,
+  SITE_ALREADY_BOOKED_HERE,
   SITE_CANCEL_REASON,
   SITE_OFF,
   SITE_ROOM_PHOTOS_MAX,
@@ -78,6 +80,8 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
       `/api/book/${slug}/confirm`,
       {
         idempotencyKey: newId(),
+        // These tests' guests book again on purpose.
+        another: true,
         roomTypeId: k.types.dlk.id,
         ratePlanId: k.bar.id,
         arrival: day(10),
@@ -582,6 +586,99 @@ describe.skipIf(!url)('booking site', { timeout: 120_000 }, () => {
         .from(reservations)
         .where(eq(reservations.idempotencyKey, idempotencyKey))
       expect(made?.n).toBe(1)
+    })
+
+    describe('the same guest twice', () => {
+      const bisi = { firstName: 'Bisi', lastName: 'Alade', another: undefined }
+      const stay = (from: number, contact: Record<string, string>) => ({
+        ...bisi,
+        arrival: day(from),
+        departure: day(from + 2),
+        ...contact,
+      })
+      type Refused = { booking?: { number: string; manageToken: string } }
+      const bookedOn = async (from: number) => {
+        const [row] = await t.db
+          .select({ n: count() })
+          .from(reservations)
+          .where(
+            and(
+              eq(reservations.propertyId, k.vi.id),
+              eq(reservations.arrival, day(from)),
+              eq(reservations.status, 'confirmed'),
+            ),
+          )
+        return row?.n
+      }
+
+      it('asks before a second booking for the same nights, by phone or by email', async () => {
+        const contact = { phone: '0809 552 7001', email: 'bisi.alade@example.com' }
+        const first = await confirm(stay(20, contact), '10.0.1.1')
+        expect(first.status).toBe(200)
+        const again = [
+          stay(20, contact),
+          stay(20, { ...contact, phone: '0809 552 7002' }),
+          stay(20, { phone: '+2348095527001', email: '' }),
+          // One night in common, email in other capitals.
+          stay(21, { phone: '0809 552 7003', email: 'Bisi.Alade@Example.com' }),
+        ]
+        for (const input of again) {
+          const refused = await confirm(input, '10.0.1.1')
+          expect([refused.status, refused.body.code]).toEqual([409, 'ALREADY_BOOKED'])
+          // Someone else could have typed the phone: neither the number nor the link.
+          expect(refused.body.message).toBe(SITE_ALREADY_BOOKED)
+          expect(JSON.stringify(refused.body)).not.toContain(first.body.number)
+          expect(JSON.stringify(refused.body)).not.toContain(first.body.manageToken)
+        }
+        expect(await bookedOn(20)).toBe(1)
+
+        // The browser that made it is told which booking, with its link.
+        const mine = [first.body.manageToken]
+        const own = await confirm({ ...stay(20, contact), mine }, '10.0.1.1')
+        expect(own.body.message).toBe(SITE_ALREADY_BOOKED_HERE(first.body.number))
+        expect((own.body as Refused).booking).toEqual({
+          number: first.body.number,
+          manageToken: first.body.manageToken,
+        })
+      })
+
+      it('books another room once the guest says so, and other nights without asking', async () => {
+        const contact = { phone: '0809 552 7011', email: 'bisi.two@example.com' }
+        expect((await confirm(stay(24, contact), '10.0.1.2')).status).toBe(200)
+        const another = await confirm({ ...stay(24, contact), another: true }, '10.0.1.2')
+        expect(another.status).toBe(200)
+        expect(await bookedOn(24)).toBe(2)
+        // Arriving the day the first one leaves.
+        expect((await confirm(stay(26, contact), '10.0.1.2')).status).toBe(200)
+      })
+
+      it('forgets a cancelled booking', async () => {
+        const contact = { phone: '0809 552 7021', email: 'bisi.three@example.com' }
+        const first = await confirm(stay(28, contact), '10.0.1.3')
+        await post(`/api/book/manage/${first.body.manageToken}/cancel`, {}, '10.0.1.3')
+        expect((await confirm(stay(28, contact), '10.0.1.3')).status).toBe(200)
+      })
+
+      it('lets only one of two tabs through at the same moment', async () => {
+        const contact = { phone: '0809 552 7031', email: 'bisi.four@example.com' }
+        const both = await Promise.all([
+          confirm(stay(31, contact), '10.0.1.4'),
+          confirm(stay(31, contact), '10.0.1.4'),
+        ])
+        expect(both.map((sent) => sent.status).sort()).toEqual([200, 409])
+        expect(await bookedOn(31)).toBe(1)
+      })
+    })
+
+    it('refuses the last room when it goes between the search and the booking', async () => {
+      const stay = { roomTypeId: k.types.exk.id, arrival: day(45), departure: day(46) }
+      const left = async () => typeIn((await rooms(day(45), 1)).body, k.types.exk.id).left
+      expect((await confirm({ ...stay, rooms: 2 }, '10.0.1.5')).status).toBe(200)
+      expect(await left()).toBe(1)
+      expect((await confirm(stay, '10.0.1.6')).status).toBe(200)
+      const late = await confirm({ ...stay, another: undefined, phone: '0809 552 7041', email: '' })
+      expect(late).toEqual({ status: 409, body: { message: SITE_SOLD_OUT, code: 'SOLD_OUT' } })
+      expect(await left()).toBe(0)
     })
 
     it('refuses a bot (the hidden field) and bad details without booking', async () => {

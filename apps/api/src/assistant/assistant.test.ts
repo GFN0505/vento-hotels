@@ -312,6 +312,8 @@ describe.skipIf(!url)('booking assistant', { timeout: 120_000 }, () => {
           idempotencyKey: newId(),
           roomTypeId: k.types.dlk.id,
           ratePlanId: k.bb.id,
+          // The same guest books again on purpose.
+          another: true,
           arrival: day(20),
           departure: day(21),
           adults: 2,

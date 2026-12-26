@@ -610,6 +610,8 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
           headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.0.0.7' },
           body: JSON.stringify({
             idempotencyKey: newId(),
+            // These tests' guests book again on purpose.
+            another: true,
             roomTypeId: k.types.dlk.id,
             ratePlanId: k.bar.id,
             arrival,

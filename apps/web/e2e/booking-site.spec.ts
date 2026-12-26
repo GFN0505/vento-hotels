@@ -5,7 +5,15 @@
 // from the manage link; the pages fit with no sideways scroll.
 import { type Browser, devices, expect, type Page, test } from '@playwright/test'
 import { newId } from '@vento/shared'
-import { chooseRoom, lagosDay, roomsAt, seedDemoGroup, signIn, siteOf } from './support'
+import {
+  chooseRoom,
+  expectAccessible,
+  lagosDay,
+  roomsAt,
+  seedDemoGroup,
+  signIn,
+  siteOf,
+} from './support'
 
 const PASSWORD = 'Demo-pass-42!'
 
@@ -204,4 +212,55 @@ test.describe('phone', () => {
     await page.goto(roomsAt(site, arrival, departure))
     await expect(page.getByRole('button', { name: 'Choose, Junior Suite' })).toBeVisible()
   })
+})
+
+// A new form after a reload has a new key, so the server asks instead (docs/DOMAIN.md, Booking site).
+test('the same guest is never booked twice by accident', async ({ page, browser }, testInfo) => {
+  test.setTimeout(150_000)
+  const domain = seedDemoGroup(`site-twice-${testInfo.project.name}`, PASSWORD)
+  const stay = roomsAt(siteOf(domain, 'ikeja'), lagosDay(60), lagosDay(61))
+  const guest = { name: 'Favour John', phone: '+234 802 555 0177' }
+  const start = async (on: Page) => {
+    await on.goto(stay)
+    await chooseRoom(on, guest)
+  }
+  const reserve = (on: Page) => on.getByRole('button', { name: 'Reserve my room' })
+
+  // Sent twice at once: one request, one booking.
+  await start(page)
+  let sent = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/confirm')) sent++
+  })
+  await page.locator('form[data-confirm]').evaluate((form: HTMLFormElement) => {
+    form.requestSubmit()
+    form.requestSubmit()
+  })
+  await expect(page.getByRole('heading', { name: "You're booked, Favour" })).toBeVisible()
+  expect(sent).toBe(1)
+  const first = page.url()
+
+  // The same details on a new form: the first booking is offered.
+  await start(page)
+  await reserve(page).click()
+  await expect(page.getByText(/^You already have booking .+ for these nights\.$/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Book another room' })).toBeInViewport({ ratio: 1 })
+  await expectAccessible(page)
+  await noSidewaysScroll(page)
+  await page.getByRole('link', { name: 'Open my booking' }).click()
+  await expect(page).toHaveURL(first)
+
+  // In another browser: no number and no link. Asked for on purpose, another room is booked.
+  const context = await browser.newContext()
+  const other = await context.newPage()
+  await start(other)
+  await reserve(other).click()
+  await expect(
+    other.getByText(/^There is already a booking with this phone or email/),
+  ).toBeVisible()
+  await expect(other.getByRole('link', { name: 'Open my booking' })).toHaveCount(0)
+  await other.getByRole('button', { name: 'Book another room' }).click()
+  await expect(other.getByRole('heading', { name: "You're booked, Favour" })).toBeVisible()
+  expect(other.url()).not.toBe(first)
+  await context.close()
 })

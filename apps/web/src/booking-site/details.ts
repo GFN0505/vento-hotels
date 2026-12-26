@@ -1,6 +1,7 @@
 // Who's coming, and how they'd like to book: Reserve free or Guarantee my room (decision 0056), each
 // with a line of time showing what's paid when. Pure strings, every server value escaped.
 import type { SitePay, SitePlan, SiteReserve, SiteRoomType } from '@vento/shared'
+import type { Problem } from './api'
 import type { Stay } from './calendar'
 import { bar, esc, LEFT, nightsOf, partyWords, plural, rangeWords } from './html'
 import { priceFor } from './rooms'
@@ -108,6 +109,14 @@ export function renderSummary(stay: Stay, { type, plan }: Picked): string {
 <dl><div><dt>${esc(each)}${rooms > 1 ? ` · ${rooms} rooms` : ''}</dt><dd>${esc(price?.totalText ?? '')}</dd></div><div class="total"><dt>Total<small>Taxes included</small></dt><dd>${esc(price?.totalText ?? '')}</dd></div></dl></div></aside>`
 }
 
+// Already booked for these nights: open that booking, or say you want another room.
+export function renderTwin({ message, booking }: Problem): string {
+  const open = booking
+    ? `<a class="main" href="/book/manage/${encodeURIComponent(booking.manageToken)}">Open my booking</a>`
+    : ''
+  return `<div class="sun twin"><p>${esc(message)}</p><div class="buttons">${open}<button type="button" class="quiet" data-act="another">Book another room</button></div></div>`
+}
+
 const PHONE = /^(0[789]\d{9}|\+?234[789]\d{9}|\+(?!234)\d{8,15})$/
 
 // What's wrong with the form, field by field, in words that say how to fix it.
@@ -157,7 +166,7 @@ ${field('email', 'Email (optional)', 'email', 'email')}
 <details><summary>Add a note for the hotel</summary><textarea name="note" rows="3" maxlength="300" aria-label="Note for the hotel" placeholder="High floor, extra pillows…"></textarea></details>
 <div class="away" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
 ${renderOptions(reserve, picked.plan, choice, { totalText: price?.totalText ?? '', pay })}
-<p id="confirm-error" role="alert" class="error"></p>
+<div id="confirm-error" role="alert" class="error"></div>
 <button type="submit" class="main big" data-submit>${esc(submitLabel(payFor(pay, choice)))}</button>
 <details class="note"><summary>We use your details only for this booking. <u>See how we handle your data.</u></summary>
 <p>The hotel uses your name, phone and email only to hold and manage this booking and to contact you about it, under the Nigeria Data Protection Act 2023. They are kept with your booking, never sold or shared for marketing, and you can ask the hotel to see or correct them. If you message the hotel on WhatsApp or Instagram, its booking assistant (an AI) may answer from the hotel’s own information; the hotel’s team can read the chat, and it is kept for 12 months or deleted when you ask.</p></details>

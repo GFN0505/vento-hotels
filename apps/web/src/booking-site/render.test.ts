@@ -22,7 +22,15 @@ import {
   type Stay,
   shortBy,
 } from './calendar'
-import { offered, payFor, problems, renderOptions, splitName, submitLabel } from './details'
+import {
+  offered,
+  payFor,
+  problems,
+  renderOptions,
+  renderTwin,
+  splitName,
+  submitLabel,
+} from './details'
 import { addMonths, partyWords, rangeWords, renderNotOpen } from './html'
 import { actionOf, cheapestText, mealsIn, planOf, type RoomsView, renderRooms } from './rooms'
 
@@ -611,6 +619,22 @@ describe('a site that is on before the hotel can price a night', () => {
   it('says to check back when there is neither', () => {
     const html = renderNotOpen({ ...hotel, phone: null, whatsapp: null })
     expect(html).toContain('Check back soon.')
+    expect(html).not.toContain('href=')
+  })
+})
+
+describe('already booked for these nights', () => {
+  it('opens the booking this browser made, or books another room', () => {
+    const html = renderTwin({
+      message: 'You already have booking LT-1.',
+      booking: { number: 'LT-1', manageToken: 'abcdefghijklmnop' },
+    })
+    expect(html).toContain('href="/book/manage/abcdefghijklmnop"')
+    expect(html).toContain('Book another room')
+  })
+  it("has no link when it isn't this browser's booking", () => {
+    const html = renderTwin({ message: 'There is <already> a booking.' })
+    expect(html).toContain('&lt;already&gt;')
     expect(html).not.toContain('href=')
   })
 })
