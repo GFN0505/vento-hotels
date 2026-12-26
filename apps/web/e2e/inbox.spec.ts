@@ -123,9 +123,13 @@ test.describe('desktop', () => {
     const dm = page.getByRole('region', { name: /^Chat with / })
     await expect(dm.getByText('Instagram', { exact: true })).toBeVisible()
     await expect(dm.getByText(/^@/)).toBeVisible()
-    // Taken first, so the booking assistant leaves it to Chiamaka.
-    await dm.getByRole('button', { name: 'Take over' }).click()
-    await expect(dm.getByText('You are handling this', { exact: true })).toBeVisible()
+    // Taken first, so the booking assistant leaves it to Chiamaka. The demo guest is picked at random,
+    // and @ngozi.eats's chat is hers already (seed/instagram-inbox.ts): no Take over there.
+    const handling = dm.getByText('You are handling this', { exact: true })
+    const takeOver = dm.getByRole('button', { name: 'Take over' })
+    await expect(handling.or(takeOver)).toBeVisible()
+    if (await takeOver.isVisible()) await takeOver.click()
+    await expect(handling).toBeVisible()
     await dm
       .getByRole('textbox', { name: /^Reply to / })
       .fill('Hello, yes: we have rooms this weekend.')
