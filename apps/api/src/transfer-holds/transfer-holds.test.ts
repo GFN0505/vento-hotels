@@ -23,13 +23,13 @@ import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { auditFor } from '../approvals/testing.ts'
 import { siteBookings } from '../db/schema/booking-site.ts'
-import { folioPostings, payments } from '../db/schema/folios.ts'
+import { folioPostings, paymentConfirmations, payments } from '../db/schema/folios.ts'
 import { guestMessages } from '../db/schema/guest-messages.ts'
 import { notifications } from '../db/schema/notifications.ts'
 import { reservations, roomTypeInventory, stays } from '../db/schema/reservations.ts'
 import { transferHolds } from '../db/schema/transfer-holds.ts'
 import { switchFeature } from '../features/switches.ts'
-import { type KoraFolios, koraFolios, openShift, take } from '../folios/testing.ts'
+import { folioOf, type KoraFolios, koraFolios, openShift, take } from '../folios/testing.ts'
 import { sendDue } from '../guest-messages/send.ts'
 import { describe as describeException } from '../owner-report/words.ts'
 import { limitTo, type Person, person } from '../tenancy/testing.ts'
@@ -511,6 +511,36 @@ describe.skipIf(!url)('pay by transfer', { timeout: 180_000 }, () => {
       expect(twice.data).toMatchObject({ data: { code: 'TRANSFER_CONFIRMED' } })
       const view = await get<SiteBooking>(`/api/book/manage/${done.manageToken}`)
       expect(view.body.transfer).toMatchObject({ status: 'confirmed', whatsAppUrl: null })
+    })
+
+    it('is final when the owner confirms it, and waits for a second check when the desk does (0041)', async () => {
+      await openShift(t, k, k.owner, k.desk2.id)
+      const confirmationsOf = (paymentId: string) =>
+        t.db
+          .select()
+          .from(paymentConfirmations)
+          .where(eq(paymentConfirmations.paymentId, paymentId))
+      const byOwner = await book({ phone: '0809 552 5061' })
+      const key = newId()
+      const input = { idempotencyKey: key, reference: '000013261225101500009961' }
+      const answer = await confirmTransfer(k.owner.cookie, byOwner.hold.id, input)
+      expect(answer.status).toBe(200)
+      // A retry never confirms or lists it twice.
+      expect((await confirmTransfer(k.owner.cookie, byOwner.hold.id, input)).status).toBe(200)
+      expect(await confirmationsOf(answer.data.paymentId)).toHaveLength(1)
+      const listed = await auditFor(t, k.orgId, 'approval.self_approved', answer.data.paymentId)
+      expect(listed).toHaveLength(1)
+      const [stay] = await t.db
+        .select({ id: stays.id })
+        .from(stays)
+        .where(eq(stays.reservationId, byOwner.reservation.id))
+      const folio = await folioOf(t, k.owner, stay?.id ?? '')
+      expect(folio.data.folios.flatMap((f) => f.unconfirmed)).toEqual([])
+
+      const byDesk = await book({ phone: '0809 552 5062' })
+      const desk = await confirmTransfer(k.frontDesk.cookie, byDesk.hold.id)
+      expect(desk.status).toBe(200)
+      expect(await confirmationsOf(desk.data.paymentId)).toHaveLength(0)
     })
 
     it('refuses a session reference already used, so one credit never confirms two bookings', async () => {

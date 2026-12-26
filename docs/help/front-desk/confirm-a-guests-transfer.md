@@ -15,6 +15,8 @@ When your hotel takes booking-site payments by bank transfer, each booking waits
 
 The transfer is recorded on the guest's folio as a deposit, the booking is confirmed and the guest gets their confirmation. It shows on the owner's daily report with your name.
 
+**A second check on the money.** Unless you're the owner, the reservation then says "transfer not confirmed in the bank yet" until a GM, finance or the owner presses **Confirm received** beside the payment on the folio, or it's matched to a bank statement. Nobody but the owner can do this for a transfer they confirmed themselves. The guest's booking is confirmed either way. When the owner confirms, there's no second step.
+
 **Never confirm from a screenshot or a WhatsApp receipt.** They are easy to fake. Only confirm money you can see in the account.
 
 ## If something's not right

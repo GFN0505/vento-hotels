@@ -79,6 +79,9 @@ export function ConfirmTransferDialog({
       await confirm.mutateAsync(parsed.data)
       toast.success(confirmedToast(row.number))
       void refresh()
+      // The reservation and its folio say what's paid and whether it's confirmed.
+      void client.invalidateQueries({ queryKey: orpc.reservations.key() })
+      void client.invalidateQueries({ queryKey: orpc.folios.key() })
       onClose()
     } catch (error) {
       // Released, confirmed or ended meanwhile: nothing to do here any more.
