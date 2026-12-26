@@ -32,6 +32,8 @@ When everything is in, Bills and What we owe agree with accounts payable, Corpor
 
 Dates are day first (25/12/2026) or 2026-12-25. Money is in naira, like 150000 or ₦150,000.00, with at most 2 decimals.
 
+A guest with no nationality comes in as **Not given**, and so do new guests on imported bookings, which have no nationality column. The front desk chooses it at check-in.
+
 ## What counts as already in Vento
 - **Rooms:** the same room number at the hotel.
 - **Guests:** the same phone or email as a guest you have. That guest is kept as they are. A guest with only the same name is imported and listed under **Check**, so you can look later.

@@ -200,6 +200,12 @@ describe.skipIf(!url)('data import', { timeout: 180_000 }, () => {
       label: 'Same name as a guest in Vento',
       value: '1 guest',
     })
+    // An empty nationality is never guessed (B6).
+    const saved = await t.db.execute<{ nationality: string | null }>(
+      sql`select nationality from guests where organization_id = ${k.orgId}::uuid
+          and lower(email) in ('daniel.other@example.com', 'amaka@example.com')`,
+    )
+    expect(saved.rows).toEqual([{ nationality: null }, { nationality: null }])
     const undone = await undo(k.gm, done.data.id)
     expect(undone.data.undo?.removed).toBe(2)
   })

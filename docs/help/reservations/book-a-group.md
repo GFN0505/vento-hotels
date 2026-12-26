@@ -15,6 +15,8 @@ The group page opens: the rooming list, rooms and rates, and the master folio.
 - **From a list** (a WhatsApp message, an email, a spreadsheet): **Add names**, paste one person per line (name, phone or email, and the room type if they asked for one), check the table, then **Add 3 names**. Lines with a problem ("Add a phone number or email", "No unnamed Executive King room left") say so and are left out; fix them and paste again.
 - **One room**: **Add name** (or **Change name**) on the row.
 
+Nationality isn't asked here: it shows **Not given** until the guest checks in.
+
 A room still "Name to come" can't be checked in: add the guest's name first. Names can change until the guest checks in.
 
 ## The master folio

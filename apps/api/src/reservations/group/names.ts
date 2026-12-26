@@ -25,12 +25,12 @@ import {
 } from '../change/transaction.ts'
 import type { Tx } from '../context.ts'
 import { reservationNotFound } from '../errors.ts'
-import { type GuestChoice, type NewGuestFields, resolveGuest } from '../guests.ts'
+import { type GuestChoice, resolveGuest } from '../guests.ts'
 import { notAGroup, roomNotNameable, sameGuestTwice } from './errors.ts'
 
 // The group-wide guest (any of the organization's, as booking finds them) a pasted line means, when
 // the name and a contact detail match exactly.
-async function sameGuest(tx: Tx, access: Access, fields: NewGuestFields): Promise<string | null> {
+async function sameGuest(tx: Tx, access: Access, fields: GuestFields): Promise<string | null> {
   const contact = [
     fields.phone ? eq(guests.phone, fields.phone) : undefined,
     fields.email ? sql`lower(${guests.email}) = ${fields.email.toLowerCase()}` : undefined,

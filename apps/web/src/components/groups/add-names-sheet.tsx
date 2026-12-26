@@ -66,7 +66,6 @@ export function AddNamesSheet({
               lastName: line.lastName,
               ...(line.phone ? { phone: line.phone } : {}),
               ...(line.email ? { email: line.email } : {}),
-              nationality: 'NG',
             },
           },
         })),

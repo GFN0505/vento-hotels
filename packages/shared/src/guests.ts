@@ -185,7 +185,8 @@ const guestShape = {
   lastName: nameField('last name'),
   phone: phoneField.optional(),
   email: emailField.optional(),
-  nationality: nationalitySchema.default('NG'),
+  // Not given unless someone chose it: check-in asks for it (B6).
+  nationality: nationalitySchema.nullable().default(null),
 }
 
 const hasContact = (guest: { phone?: string | undefined; email?: string | undefined }) =>

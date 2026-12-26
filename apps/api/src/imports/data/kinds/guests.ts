@@ -16,7 +16,7 @@ export type GuestFields = {
   lastName: string
   phone?: string | undefined
   email?: string | undefined
-  nationality: string
+  nationality: string | null
 }
 export type GuestRow = { fields: GuestFields; check: string | null }
 
@@ -42,7 +42,7 @@ export function guestFields(
     lastName: cells.lastName ?? '',
     phone: cells.phone ?? '',
     email: cells.email ?? '',
-    nationality: (cells.nationality ?? '').toUpperCase() || 'NG',
+    nationality: (cells.nationality ?? '').toUpperCase() || null,
   })
   if (parsed.success) return { fields: parsed.data, errors: [] }
   return {
@@ -208,7 +208,7 @@ export const guestsKind: Kind<GuestRow> = {
     [fields.title, guestName(fields)].filter(Boolean).join(' '),
     fields.phone ? maskPhone(fields.phone) : '',
     fields.email ? maskEmail(fields.email) : '',
-    fields.nationality,
+    fields.nationality ?? 'Not given',
   ],
   summary(list) {
     const toCheck = list.filter((row) => row.check).length
