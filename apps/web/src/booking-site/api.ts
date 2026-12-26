@@ -109,17 +109,14 @@ export async function copy(button: HTMLElement, value: string) {
 }
 
 // The bookings made in this browser, by their links, so a repeat can open the first one.
-const MINE = 'vento-bookings'
-export function mine(add?: string): string[] {
+export function mine(add: string[] = []): string[] {
   try {
-    const had: string[] = JSON.parse(localStorage.getItem(MINE) ?? '[]')
-    if (!add) return had
-    const all = [add, ...had.filter((token) => token !== add)].slice(0, 10)
-    localStorage.setItem(MINE, JSON.stringify(all))
+    const all = [...add, ...JSON.parse(localStorage.bookings ?? '[]')].slice(0, 10)
+    localStorage.bookings = JSON.stringify(all)
     return all
   } catch {
     // Storage can be blocked: the repeat is still caught, only without its link.
-    return []
+    return add
   }
 }
 

@@ -111,10 +111,11 @@ export function renderSummary(stay: Stay, { type, plan }: Picked): string {
 
 // Already booked for these nights: open that booking, or say you want another room.
 export function renderTwin({ message, booking }: Problem): string {
-  const open = booking
-    ? `<a class="main" href="/book/manage/${encodeURIComponent(booking.manageToken)}">Open my booking</a>`
-    : ''
-  return `<div class="sun twin"><p>${esc(message)}</p><div class="buttons">${open}<button type="button" class="quiet" data-act="another">Book another room</button></div></div>`
+  return `<div class="sun twin"><p>${esc(message)}</p><div class="buttons">${
+    booking
+      ? `<a class="main" href="/book/manage/${esc(booking.manageToken)}">Open my booking</a>`
+      : ''
+  }<button type="button" class="quiet" data-act="another">Book another room</button></div></div>`
 }
 
 const PHONE = /^(0[789]\d{9}|\+?234[789]\d{9}|\+(?!234)\d{8,15})$/

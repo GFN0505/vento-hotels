@@ -446,9 +446,9 @@ async function confirm(form: HTMLFormElement, another = false) {
   const text = (key: string) => String(values.get(key) ?? '').trim()
   const button = form.querySelector<HTMLButtonElement>('[data-submit]')
   const words = button?.textContent ?? ''
-  const say = (message: string) => {
+  const say = (message: string, html = esc(message)) => {
     const place = root.querySelector('#confirm-error')
-    if (place) place.textContent = message
+    if (place) place.innerHTML = html
   }
   say('')
   sending = true
@@ -473,7 +473,7 @@ async function confirm(form: HTMLFormElement, another = false) {
       another,
       mine: mine(),
     })
-    mine(booking.manageToken)
+    mine([booking.manageToken])
     // Paid now: on to Paystack's page, which sends the guest back to the booking's own page.
     if (booking.checkoutUrl) {
       window.location.assign(booking.checkoutUrl)
@@ -496,10 +496,9 @@ async function confirm(form: HTMLFormElement, another = false) {
     }
     // Same key on the next try: if it did book, the same booking comes back.
     say(problem instanceof Offline ? REACH : message)
-    const place = document.getElementById('confirm-error')
-    if (code === 'ALREADY_BOOKED' && place) {
-      place.innerHTML = renderTwin(problem as Problem)
-      place.scrollIntoView({ block: 'center' })
+    if (code === 'ALREADY_BOOKED') {
+      say('', renderTwin(problem as Problem))
+      scrollToPart('confirm-error', '')
     }
     if (button) {
       button.disabled = false
