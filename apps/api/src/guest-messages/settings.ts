@@ -438,6 +438,8 @@ async function setTemplateStatuses(
         organizationId: access.organizationId,
         propertyId,
         kind,
+        // Not the column's default (off): a hotel connecting WhatsApp keeps its messages on.
+        on: GUEST_MESSAGE_ON_BY_DEFAULT.has(kind),
         whatsappStatus: status,
         ...DEFAULT_TEMPLATES[kind],
       })

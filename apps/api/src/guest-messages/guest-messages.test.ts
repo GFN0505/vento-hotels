@@ -24,6 +24,7 @@ import {
   guestMessageEarlyStatuses,
   guestMessageSettings,
   guestMessages,
+  guestMessageTemplates,
 } from '../db/schema/guest-messages.ts'
 import { paymentRequests } from '../db/schema/paystack.ts'
 import { guests, reservations, stays } from '../db/schema/reservations.ts'
@@ -155,10 +156,10 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
       const read = await settings(k.gm.cookie)
       expect(read.status).toBe(200)
       expect(read.data.templates.map((tpl) => [tpl.kind, tpl.on])).toEqual([
-        // On by default since the owner's 26 Dec 2026 test: a booked guest always hears back.
+        // Every message on by default (owner, 26 Dec 2026).
         ['confirmation', true],
-        ['pre_arrival', false],
-        ['review_request', false],
+        ['pre_arrival', true],
+        ['review_request', true],
         // Decision 0055: on until the hotel turns them off, so a transfer booking is never silent.
         ['transfer_instructions', true],
         ['transfer_released', true],
@@ -224,6 +225,8 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
         displayPhone: '+234 800 000 0000',
       })
       expect(saved.data.templates.every((tpl) => tpl.whatsapp.status === 'approved')).toBe(true)
+      // Connecting WhatsApp made each message's row switched off (owner, 26 Dec 2026): they stay on.
+      expect(saved.data.templates.every((tpl) => tpl.on)).toBe(true)
       expect(JSON.stringify(saved.data)).not.toContain(TOKEN)
       const [row] = await t.db
         .select()
@@ -662,6 +665,15 @@ describe.skipIf(!url)('guest messages', { timeout: 120_000 }, () => {
     })
 
     it('queues pre-arrival from 10:00 two days before, and inside the window only while arrival is 12+ hours away', async () => {
+      // A hotel that never saved its pre-arrival template has no row: it is on (owner, 26 Dec 2026).
+      await t.db
+        .delete(guestMessageTemplates)
+        .where(
+          and(
+            eq(guestMessageTemplates.propertyId, k.vi.id),
+            eq(guestMessageTemplates.kind, 'pre_arrival'),
+          ),
+        )
       // A month ahead, so it holds whatever today is. Lagos is UTC+1 all year.
       const arrival = addDays(today, 30)
       const at = (date: string, utcTime: string) => new Date(`${date}T${utcTime}Z`)
