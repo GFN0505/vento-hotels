@@ -57,7 +57,7 @@ describe('guest fields', () => {
       'Enter a phone number or an email, so the hotel can reach the guest.',
     )
   })
-  it('defaults to Nigerian and normalises the phone', () => {
+  it('never guesses a nationality, and normalises the phone', () => {
     expect(
       guestFieldsSchema.parse({
         firstName: 'Ada',
@@ -65,7 +65,7 @@ describe('guest fields', () => {
         phone: '08034564567',
         email: '',
       }),
-    ).toEqual({ firstName: 'Ada', lastName: 'Obi', phone: '+2348034564567', nationality: 'NG' })
+    ).toEqual({ firstName: 'Ada', lastName: 'Obi', phone: '+2348034564567', nationality: null })
   })
 })
 

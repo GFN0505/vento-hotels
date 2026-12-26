@@ -9,11 +9,11 @@ import {
   parseRoomingList,
   reservationStatusFrom,
 } from '@vento/shared'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { folioPostings, folios, roomNightCharges } from '../../db/schema/folios.ts'
 import { auditEvents } from '../../db/schema/governance.ts'
-import { reservations, roomTypeInventory, stays } from '../../db/schema/reservations.ts'
+import { guests, reservations, roomTypeInventory, stays } from '../../db/schema/reservations.ts'
 import { setHotel } from '../../finance/testing.ts'
 import { type KoraFolios, koraFolios, openShift, take } from '../../folios/testing.ts'
 import { createTestApp } from '../../test/harness.ts'
@@ -235,6 +235,20 @@ describe.skipIf(!url)('group reservations', () => {
       const after = (await group(made.id)).data
       expect(after.named).toBe(2)
       expect(after.rooms.find((r) => r.stayId === r1.stayId)?.guest?.name).toBe('Chiamaka Obi')
+      // Nobody gave the organiser's or these guests' nationality, so none is recorded (B6).
+      const people = await t.db
+        .select({ firstName: guests.firstName, nationality: guests.nationality })
+        .from(guests)
+        .where(
+          and(
+            eq(guests.organizationId, k.orgId),
+            inArray(guests.phone, ['+2348035550199', '+2348035550101', '+2348035550102']),
+          ),
+        )
+      expect(new Set(people.map((p) => p.firstName))).toEqual(
+        new Set(['Funke', 'Chiamaka', 'Samuel']),
+      )
+      expect(people.every((p) => p.nationality === null)).toBe(true)
       // The same person pasted again for another room is the same guest: refused, one guest can't
       // sleep in two rooms of the group the same nights.
       const r3 = after.rooms.find((r) => r.guest === null)

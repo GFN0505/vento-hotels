@@ -170,7 +170,13 @@ export const DATA_IMPORT_COLUMNS: Record<DataImportKind, readonly DataImportColu
     col('lastName', 'Last name', true, 'Eze', ''),
     col('phone', 'Phone', false, '0803 555 0101', 'Nigerian numbers as dialled, others with +.'),
     col('email', 'Email', false, 'amaka.eze@example.com', 'A phone or an email is needed.'),
-    col('nationality', 'Nationality', false, 'NG', 'Two-letter country code. Empty is NG.'),
+    col(
+      'nationality',
+      'Nationality',
+      false,
+      'NG',
+      'Two-letter country code. Empty is Not given: check-in asks.',
+    ),
   ],
   companies: [
     col('name', 'Name', true, 'Lagoon Logistics Ltd', 'As on their invoices; unique in the group.'),

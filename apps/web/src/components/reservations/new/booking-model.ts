@@ -222,7 +222,7 @@ export function draftFromRequest(detail: ApprovalDetail, scopeKey: string): Draf
             lastName: guest.fields.lastName,
             phone: guest.fields.phone ?? '',
             email: guest.fields.email ?? '',
-            nationality: guest.fields.nationality,
+            nationality: guest.fields.nationality ?? '',
             // The chat's number stays on the server; the booking still uses it.
             ...(guest.kind === 'chat' ? { chatPhone: 'On file' } : {}),
           }
