@@ -3,6 +3,12 @@
 User-visible changes, newest first, written for customers. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/) once the first release ships.
 
 ## [Unreleased]
+### Added
+- **Refresh from Channex.** When a channel, room type or rate plan is added in Channex, press **Refresh from Channex** on **Rates & channels › Channels** to pick it up. You no longer disconnect and paste the key again, and your mapping stays. A room type or rate plan removed in Channex is marked on its row.
+
+### Fixed
+- **Mapping rows you've ticked stay ticked when you switch to another tab and back.** They could clear before you saved.
+
 ### Changed
 - **Reservations show when each booking was made.** A new **Booked** column gives the date and time, and **All** now opens on the newest booking. Press **Booked** or **Stay** to change the order. **Upcoming** still opens on the next arrivals.
 - **A room sold at the desk closes on your booking channels even when a price is stuck.** If a channel refused a price, later room changes waited up to an hour for the next try; now they go at once. Prices and restrictions go together about a minute after your last edit, and **Full resync** covers 500 days instead of 365. The sync log keeps Channex's reference for each push, for when you ask its support.

@@ -1,5 +1,5 @@
 // Words for the channel status line and the sync log (spec: "UI copy").
-import type { ChannelStatus } from '@vento/shared'
+import type { ChannelSettings, ChannelStatus } from '@vento/shared'
 
 export const OFFLINE_STATUS = 'You’re offline. Channel status will update when you’re back.'
 
@@ -22,6 +22,32 @@ export function ago(iso: string, now = Date.now()): string {
   if (hours < 24) return `${hours} h ago`
   const days = Math.round(hours / 24)
   return days === 1 ? 'yesterday' : `${days} days ago`
+}
+
+type Reported = Pick<NonNullable<ChannelSettings['connection']>, 'channels' | 'providerRooms'>
+
+const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+
+// After Refresh from Channex: "New in Channex: Expedia, 1 rate plan. No longer there: Airbnb."
+export function refreshWords(before: Reported, after: Reported): string {
+  const missingFrom = (from: Reported, list: Reported) => {
+    const lacks = <T extends { id: string }>(rows: T[], others: T[]) =>
+      rows.filter((row) => !others.some((other) => other.id === row.id))
+    const rooms = lacks(list.providerRooms.roomTypes, from.providerRooms.roomTypes).length
+    const rates = lacks(list.providerRooms.ratePlans, from.providerRooms.ratePlans).length
+    return [
+      ...lacks(list.channels, from.channels).map((channel) => channel.name),
+      ...(rooms ? [counted(rooms, 'room type')] : []),
+      ...(rates ? [counted(rates, 'rate plan')] : []),
+    ].join(', ')
+  }
+  const added = missingFrom(before, after)
+  const gone = missingFrom(after, before)
+  const words = [
+    ...(added ? [`New in Channex: ${added}.`] : []),
+    ...(gone ? [`No longer there: ${gone}.`] : []),
+  ]
+  return words.join(' ') || 'Refreshed. Nothing added or removed in Channex.'
 }
 
 export type StatusWords = {

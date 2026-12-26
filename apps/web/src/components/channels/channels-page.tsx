@@ -151,7 +151,9 @@ function Setup({
   }
   return (
     <SetupBody
-      key={settings.dataUpdatedAt}
+      // Starts over only when something changed: coming back from Channex's tab refetches, and
+      // mapping rows ticked but not saved yet must stay.
+      key={JSON.stringify(settings.data)}
       settings={settings.data}
       showCards={tab === 'setup'}
       onSearch={onSearch}

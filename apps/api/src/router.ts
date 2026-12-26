@@ -1429,6 +1429,9 @@ export const router = base.router({
     connect: inOrganization.channels.connect.handler(({ context, input }) =>
       channelSetup.connectChannels(distribution(context), context.access, input),
     ),
+    refresh: inOrganization.channels.refresh.handler(({ context, input }) =>
+      channelSetup.refreshChannels(distribution(context), context.access, input),
+    ),
     saveMapping: inOrganization.channels.saveMapping.handler(({ context, input }) =>
       channelSetup.saveChannelMapping(distribution(context), context.access, input),
     ),

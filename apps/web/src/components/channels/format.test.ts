@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ago, statusWords } from './format'
+import { ago, refreshWords, statusWords } from './format'
 
 const base = {
   canEdit: true,
@@ -8,6 +8,28 @@ const base = {
   retryAt: null,
   timeZone: 'Africa/Lagos',
 }
+
+describe('what a refresh from Channex found', () => {
+  const channel = (name: string) => ({ id: name, name })
+  const rate = (id: string) => ({ id, title: id, roomTypeId: 'twin' })
+  const none = { channels: [], providerRooms: { roomTypes: [], ratePlans: [] } }
+  const some = {
+    channels: [channel('Expedia')],
+    providerRooms: {
+      roomTypes: [{ id: 'twin', title: 'Twin' }],
+      ratePlans: [rate('a'), rate('b')],
+    },
+  }
+  it('names what was added and removed', () => {
+    expect(refreshWords(none, some)).toBe('New in Channex: Expedia, 1 room type, 2 rate plans.')
+    expect(refreshWords(some, { ...some, channels: [channel('Airbnb')] })).toBe(
+      'New in Channex: Airbnb. No longer there: Expedia.',
+    )
+  })
+  it('says when nothing was', () => {
+    expect(refreshWords(some, some)).toBe('Refreshed. Nothing added or removed in Channex.')
+  })
+})
 
 describe('channel status words', () => {
   it('says up to date, and since when', () => {

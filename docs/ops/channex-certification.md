@@ -14,7 +14,7 @@ Channex gives production access after a form with a task ID for each test, then 
 1. Sign up at https://staging.channex.io and make an API key in the user profile. Keep it out of chat, email and the repo.
 2. Create "Test Property - Vento Hotels" with a property type and time zone, a **Twin Room** and a **Double Room** (2 guests each), and **Best Available Rate** and **Bed & Breakfast Rate** on both. Copy its property id.
 3. In Vento, use a hotel with the same two room types and rate plans, with believable room counts and prices. Channex starts Best Available at 100 and Bed & Breakfast at 120.
-4. Connect at least one test channel to the property in Channex. Vento maps rates per channel.
+4. Connect at least one test channel to the property in Channex. Vento maps rates per channel. If you add one after connecting Vento, press **Refresh from Channex** on the Channels page.
 5. Keep `CHANNEX_BASE_URL` on staging. In **Rates & channels › Channels**, connect Channex and save the mapping.
 6. Set the property's webhook to the address shown on that page. Without a public address, bookings are pulled every 5 minutes.
 
