@@ -4,6 +4,8 @@ User-visible changes, newest first, written for customers. Format: [Keep a Chang
 
 ## [Unreleased]
 ### Fixed
+- **A booking site whose hotel has no taxes set up says it isn't taking online bookings.** It said "Something went wrong" on every date.
+- **Take deposit on a booking with no deposit due says "no deposit due"**, not "deposit paid".
 - **Take deposit opens on a booking with no deposit due.** It crashed to "Something went wrong"; now it opens with the amount empty.
 
 ### Added

@@ -1030,6 +1030,7 @@ function DepositCard({
           deposit={{
             due: dec(left).greaterThan(0) ? left : '0.00',
             stayLeft: toAmount(dec(data.quotedTotal).minus(data.paid)),
+            none: !due,
           }}
           returnTo={`/reservations/${data.id}?take=deposit`}
           title="Take deposit"

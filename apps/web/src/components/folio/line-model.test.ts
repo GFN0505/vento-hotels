@@ -287,3 +287,14 @@ describe('the first line’s amount', () => {
     expect(firstAmount('140000')).toBe('140000.00')
   })
 })
+
+describe('Take deposit’s subtitle', () => {
+  it('says no deposit is due when the plan asks none, not that it is paid', () => {
+    expect(
+      dialogSubtitle('0.00', '280000.00', { due: '0.00', stayLeft: '280000.00', none: true }),
+    ).toBe('no deposit due · ₦280,000.00 left on the stay')
+    expect(dialogSubtitle('0.00', '140000.00', { due: '0.00', stayLeft: '140000.00' })).toBe(
+      'deposit paid · ₦140,000.00 left on the stay',
+    )
+  })
+})
