@@ -63,7 +63,7 @@ type Props = {
   suggested: string
   // Take deposit (fix brief D17): the deposit still due and what is left to pay on the whole stay,
   // so the dialog says "deposit due", not "settled", and what the stay owes after.
-  deposit?: { due: string; stayLeft: string } | undefined
+  deposit?: { due: string; stayLeft: string; none?: boolean | undefined } | undefined
   // Round 2 N1: room nights still to post that `suggested` includes (what is due at check-out),
   // so the dialog says so wherever it shows the amount due.
   unpostedNights?: number | undefined

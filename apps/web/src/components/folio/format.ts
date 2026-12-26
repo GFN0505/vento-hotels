@@ -414,13 +414,16 @@ export const signed = (amount: string) => formatMoney({ amount, currency: 'NGN' 
 export function dialogSubtitle(
   balance: string,
   target: string,
-  deposit?: { due: string; stayLeft: string },
+  deposit?: { due: string; stayLeft: string; none?: boolean | undefined },
   unpostedNights = 0,
 ): string {
   if (deposit) {
+    // A booking whose plan asks no deposit isn't "paid" (owner, 26 Dec 2026).
     const due = dec(deposit.due).greaterThan(0)
       ? `deposit due ${naira(toAmount(deposit.due))}`
-      : 'deposit paid'
+      : deposit.none
+        ? 'no deposit due'
+        : 'deposit paid'
     return `${due} · ${naira(toAmount(dec(deposit.stayLeft)))} left on the stay`
   }
   if (dec(target).greaterThan(balance) && dec(target).greaterThan(0)) {

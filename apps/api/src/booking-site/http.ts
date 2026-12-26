@@ -2,7 +2,8 @@
 // only key. JSON in and out, never indexed, never cached except the photos (their names are random
 // and never reused, so they're kept a year). Limited per network address as Caddy reports it.
 
-import { SITE_PHOTO_MAX_BYTES, SITE_PHOTO_NAME, TRANSFER_HOLD_RULES } from '@vento/shared'
+import { ORPCError } from '@orpc/server'
+import { SITE_OFF, SITE_PHOTO_MAX_BYTES, SITE_PHOTO_NAME, TRANSFER_HOLD_RULES } from '@vento/shared'
 import { eq } from 'drizzle-orm'
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
@@ -64,7 +65,7 @@ function limited(deps: Deps, c: Context, kind: keyof typeof LIMITS): Response | 
   }
 }
 
-async function answer(work: () => Promise<unknown>): Promise<Response> {
+export async function answer(work: () => Promise<unknown>): Promise<Response> {
   try {
     return Response.json(await work(), { headers: QUIET })
   } catch (error) {
@@ -72,6 +73,14 @@ async function answer(work: () => Promise<unknown>): Promise<Response> {
       return Response.json(
         { message: error.message, code: error.code },
         { status: error.status, headers: QUIET },
+      )
+    }
+    // A hotel whose taxes aren't set up can't price a stay (owner, 26 Dec 2026): guests read that the
+    // site isn't taking bookings, as when it is off, not "something went wrong".
+    if (error instanceof ORPCError && error.data?.code === 'TAXES_NOT_SET_UP') {
+      return Response.json(
+        { message: SITE_OFF, code: 'SITE_NOT_READY' },
+        { status: 409, headers: QUIET },
       )
     }
     reportError(error, 'booking-site')
