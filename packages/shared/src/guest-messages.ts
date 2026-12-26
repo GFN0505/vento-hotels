@@ -40,15 +40,12 @@ export const GUEST_MESSAGE_WHEN: Record<GuestMessageKind, string> = {
   arrival_check: 'Arrival day, 10:00, when the room was reserved free',
   room_released: 'When a free reservation passes its cut-off',
 }
-// On until the hotel turns them off: a guest asked to transfer must be told where, and told when the
-// booking is released. The others start off until the hotel saves them.
-export const GUEST_MESSAGE_ON_BY_DEFAULT: ReadonlySet<GuestMessageKind> = new Set([
-  'confirmation',
-  'transfer_instructions',
-  'transfer_released',
-  'arrival_check',
-  'room_released',
-])
+// Every message is on until the hotel turns it off (owner, 26 Dec 2026: a new hotel sends them all,
+// and Rates & channels › Guest messages is where one is switched off). A review request still waits
+// for the hotel's review link.
+export const GUEST_MESSAGE_ON_BY_DEFAULT: ReadonlySet<GuestMessageKind> = new Set(
+  GUEST_MESSAGE_KINDS,
+)
 
 export const GUEST_MESSAGE_CHANNELS = ['whatsapp', 'sms', 'email'] as const
 export type GuestMessageChannel = (typeof GUEST_MESSAGE_CHANNELS)[number]

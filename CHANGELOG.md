@@ -3,6 +3,9 @@
 User-visible changes, newest first, written for customers. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/) once the first release ships.
 
 ## [Unreleased]
+### Changed
+- **Every guest message starts on for a new hotel.** Pre-arrival and review request no longer wait to be switched on; turn any message off on **Guests & sales › Messages › Templates**. Connecting WhatsApp no longer switches the messages off.
+
 ### Fixed
 - **A booking site whose hotel has no taxes set up says it isn't taking online bookings.** It said "Something went wrong" on every date.
 - **Take deposit on a booking with no deposit due says "no deposit due"**, not "deposit paid".

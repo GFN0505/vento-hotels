@@ -19,14 +19,17 @@ const BATCH = 200
 // Whole numbers from configuration, written into the query (never input).
 const n = (value: number) => sql.raw(String(Math.trunc(value)))
 
+// Each kind is on unless the hotel switched it off (GUEST_MESSAGE_ON_BY_DEFAULT): a hotel that never
+// saved a template has no row, and still sends (owner, 26 Dec 2026).
 export async function scheduleDue(db: Database, now = new Date()): Promise<number> {
   const at = sql`(${now}::timestamptz at time zone p.time_zone)`
   const preArrival = await db.execute<{ id: string }>(sql`
     select r.id from reservations r
     join properties p on p.id = r.property_id and p.organization_id = r.organization_id
-    join guest_message_templates t on t.property_id = r.property_id and t.organization_id = r.organization_id
-      and t.kind = 'pre_arrival' and t.on
+    left join guest_message_templates t on t.property_id = r.property_id and t.organization_id = r.organization_id
+      and t.kind = 'pre_arrival'
     where r.status = 'confirmed'
+      and coalesce(t.on, true)
       and r.arrival between ${at}::date and ${at}::date + ${n(RULES.preArrivalDaysBefore)}
       and ${at} >= (r.arrival - ${n(RULES.preArrivalDaysBefore)})::timestamp + ${RULES.preArrivalAt}::time
       and (r.arrival::timestamp + p.check_in_time) - ${at} > make_interval(hours => ${n(RULES.preArrivalMinHours)})
@@ -36,14 +39,15 @@ export async function scheduleDue(db: Database, now = new Date()): Promise<numbe
   const review = await db.execute<{ id: string }>(sql`
     select r.id from reservations r
     join properties p on p.id = r.property_id and p.organization_id = r.organization_id
-    join guest_message_templates t on t.property_id = r.property_id and t.organization_id = r.organization_id
-      and t.kind = 'review_request' and t.on
+    left join guest_message_templates t on t.property_id = r.property_id and t.organization_id = r.organization_id
+      and t.kind = 'review_request'
     join guest_message_settings s on s.property_id = r.property_id and s.organization_id = r.organization_id
       and s.review_link is not null
     cross join lateral (
       select (max(st.checked_out_at) at time zone p.time_zone)::date as day
       from stays st where st.reservation_id = r.id) co
     where r.status = 'checked_out'
+      and coalesce(t.on, true)
       and co.day is not null
       and ${at} >= (co.day + ${n(RULES.reviewDaysAfter)})::timestamp + ${RULES.reviewAt}::time
       and ${at}::date <= co.day + ${n(RULES.reviewDaysAfter + RULES.reviewMaxDaysLate)}
